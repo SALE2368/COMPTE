@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#f3f5ef">
   <meta name="description" content="Un tableau de bord simple et élégant pour suivre votre budget mensuel.">
   <title>Mon Budget — Tableau de bord financier</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="apple-touch-icon" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -758,7 +760,7 @@
     }
 
     function renderTable() {
-      if (!Array.isArray(operations)) return;
+s      if (!Array.isArray(operations)) return;
       const tbody = document.getElementById("liste-operations");
       const emptyState = document.getElementById("empty-state");
       const filter = document.getElementById("filtre-categorie").value;
