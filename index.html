@@ -55,6 +55,10 @@
           <p class="eyebrow">VOTRE ESPACE FINANCIER</p>
           <h1>Bonjour, gérez votre budget <span>sereinement.</span></h1>
           <p class="welcome-copy">Chaque mois a son propre budget. Vos opérations sont enregistrées automatiquement pour le mois sélectionné.</p>
+          <div class="welcome-status" aria-live="polite">
+            <span class="status-pulse" aria-hidden="true"></span>
+            <span id="welcome-period-status">Budget du mois</span>
+          </div>
         </div>
         <div class="welcome-art">
           <div class="art-sparkle sparkle-one">✦</div>
@@ -207,6 +211,10 @@
         <div class="transactions-heading">
           <div><p class="eyebrow">VUE D’ENSEMBLE</p><h2>Vos opérations</h2></div>
           <div class="table-actions">
+            <button class="privacy-button" id="privacy-toggle" type="button" aria-pressed="true" title="Afficher les montants et libellés">
+              <span aria-hidden="true">◉</span>
+              <span class="privacy-label">Masquée</span>
+            </button>
             <label class="filter-wrap" for="filtre-categorie">
               <span>Filtrer</span>
               <select id="filtre-categorie">
@@ -217,6 +225,12 @@
             </label>
             <button class="reset-button" id="reset-button" type="button">Effacer les opérations</button>
           </div>
+        </div>
+        <div class="operation-tabs" role="tablist" aria-label="Filtrer les opérations par type">
+          <button class="operation-tab active" id="tab-tout" type="button" role="tab" aria-selected="true" data-operation-tab="TOUT">Toutes <span id="count-tout">0</span></button>
+          <button class="operation-tab" id="tab-revenu" type="button" role="tab" aria-selected="false" data-operation-tab="revenu">Revenus <span id="count-revenu">0</span></button>
+          <button class="operation-tab" id="tab-depense" type="button" role="tab" aria-selected="false" data-operation-tab="depense">Dépenses <span id="count-depense">0</span></button>
+          <button class="operation-tab" id="tab-epargne" type="button" role="tab" aria-selected="false" data-operation-tab="epargne">Épargne <span id="count-epargne">0</span></button>
         </div>
         <div class="table-wrap">
           <table>
@@ -264,10 +278,13 @@
     const legacyStorageKey = "monBudgetData";
     const themeStorageKey = "monBudgetTheme";
     const livretGoalStorageKey = "monBudgetLivretAObjectif";
+    const privacyStorageKey = "monBudgetPrivacy";
     const euro = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
     let budgets = {};
     let operations;
     let livretGoal = 0;
+    let operationPrivacy = true;
+    let operationTab = "TOUT";
     let editingOperationId = null;
     let toastTimer;
     let selectedPeriod = { month: new Date().getMonth(), year: new Date().getFullYear() };
@@ -444,7 +461,25 @@
     function updatePeriodLabel() {
       const label = selectedPeriodLabel();
       document.getElementById("print-period").textContent = `Budget prévisionnel — ${label}`;
+      document.getElementById("welcome-period-status").textContent = `Budget actif · ${label}`;
       document.title = `Mon Budget — ${label}`;
+    }
+
+    function animateCurrency(element, value) {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        element.textContent = euro.format(value);
+        return;
+      }
+      const start = 0;
+      const duration = 520;
+      const startedAt = performance.now();
+      function tick(now) {
+        const progress = Math.min(1, (now - startedAt) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        element.textContent = euro.format(start + (value - start) * eased);
+        if (progress < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
     }
 
     function saveBudgets(nextBudgets) {
@@ -627,15 +662,15 @@
         operation => Number(operation.montant)
       );
       const balance = income - expenses - savings;
-      document.getElementById("kpi-revenus").textContent = euro.format(income);
-      document.getElementById("kpi-depenses").textContent = euro.format(expenses);
-      document.getElementById("kpi-solde").textContent = euro.format(balance);
+      animateCurrency(document.getElementById("kpi-revenus"), income);
+      animateCurrency(document.getElementById("kpi-depenses"), expenses);
+      animateCurrency(document.getElementById("kpi-solde"), balance);
       document.getElementById("kpi-solde").classList.toggle("negative-balance", balance < 0);
-      document.getElementById("kpi-epargne").textContent = euro.format(savings);
+      animateCurrency(document.getElementById("kpi-epargne"), savings);
       document.getElementById("kpi-epargne-taux").textContent =
         `${income > 0 ? Math.round(savings / income * 100) : 0} %`;
       const livretTotalElement = document.getElementById("kpi-livret-a");
-      livretTotalElement.textContent = euro.format(livretATotal);
+      animateCurrency(livretTotalElement, livretATotal);
       livretTotalElement.classList.toggle("negative-balance", livretATotal < 0);
       renderLivretGoal(livretATotal);
     }
@@ -723,15 +758,28 @@
     }
 
     function renderTable() {
+      if (!Array.isArray(operations)) return;
       const tbody = document.getElementById("liste-operations");
       const emptyState = document.getElementById("empty-state");
       const filter = document.getElementById("filtre-categorie").value;
-      const filtered = operations.filter(operation =>
-        filter === "TOUT" ||
-        (filter === "Revenus" ? operation.type === "revenu" :
-          filter === "Épargne" ? ["epargne", "retrait"].includes(operation.type) :
-            operation.categorie === filter)
-      );
+      const filtered = operations.filter(operation => {
+        const matchesTab = operationTab === "TOUT" ||
+          (operationTab === "epargne"
+            ? ["epargne", "retrait"].includes(operation.type)
+            : operation.type === operationTab);
+        const matchesCategory = filter === "TOUT" ||
+          (filter === "Revenus" ? operation.type === "revenu" :
+            filter === "Épargne" ? ["epargne", "retrait"].includes(operation.type) :
+              operation.categorie === filter);
+        return matchesTab && matchesCategory;
+      });
+      document.getElementById("count-tout").textContent = operations.length;
+      document.getElementById("count-revenu").textContent =
+        operations.filter(operation => operation.type === "revenu").length;
+      document.getElementById("count-depense").textContent =
+        operations.filter(operation => operation.type === "depense").length;
+      document.getElementById("count-epargne").textContent =
+        operations.filter(operation => ["epargne", "retrait"].includes(operation.type)).length;
       tbody.replaceChildren();
       emptyState.hidden = filtered.length !== 0;
       filtered.forEach(operation => {
@@ -739,7 +787,7 @@
         const nameCell = document.createElement("td");
         const operationName = document.createElement("div");
         operationName.className = "operation-name";
-        operationName.textContent = operation.libelle;
+        operationName.textContent = operationPrivacy ? "••••••••" : operation.libelle;
         const operationType = document.createElement("span");
         operationType.className = `type-dot ${operation.type}`;
         operationType.textContent = {
@@ -761,7 +809,9 @@
           operation.type === "revenu" ? "amount-income" :
             operation.type === "epargne" ? "amount-saving" : ""
         }`;
-        amountCell.textContent = `${operation.type === "revenu" ? "+" : "−"} ${euro.format(monthlyAmount(operation))}`;
+        amountCell.textContent = operationPrivacy
+          ? "•••• €"
+          : `${operation.type === "revenu" ? "+" : "−"} ${euro.format(monthlyAmount(operation))}`;
         const actionCell = document.createElement("td");
         actionCell.className = "action-cell";
         const editButton = document.createElement("button");
@@ -855,6 +905,44 @@
     }
 
     setTheme(loadThemePreference());
+    try {
+      operationPrivacy = localStorage.getItem(privacyStorageKey) !== "visible";
+    } catch (error) {
+      console.error(error);
+    }
+    const privacyButton = document.getElementById("privacy-toggle");
+    function setOperationPrivacy(isPrivate, persist = false) {
+      operationPrivacy = isPrivate;
+      privacyButton.setAttribute("aria-pressed", String(isPrivate));
+      privacyButton.title = isPrivate
+        ? "Afficher les montants et libellés"
+        : "Masquer les montants et libellés";
+      privacyButton.querySelector(".privacy-label").textContent = isPrivate ? "Masquée" : "Visible";
+      privacyButton.querySelector("span").textContent = isPrivate ? "◉" : "◯";
+      if (persist) {
+        try {
+          localStorage.setItem(privacyStorageKey, isPrivate ? "private" : "visible");
+        } catch (error) {
+          console.error(error);
+          showToast("Le réglage de confidentialité n’a pas pu être enregistré.");
+        }
+      }
+      renderTable();
+    }
+    setOperationPrivacy(operationPrivacy);
+    if (window.matchMedia("(pointer: fine)").matches) {
+      document.querySelectorAll(".summary-card").forEach(card => {
+        card.addEventListener("pointermove", event => {
+          const bounds = card.getBoundingClientRect();
+          const x = (event.clientX - bounds.left) / bounds.width - .5;
+          const y = (event.clientY - bounds.top) / bounds.height - .5;
+          card.style.transform = `perspective(700px) rotateX(${y * -5}deg) rotateY(${x * 5}deg) translateY(-3px)`;
+        });
+        card.addEventListener("pointerleave", () => {
+          card.style.transform = "";
+        });
+      });
+    }
     renderPeriodPicker();
     livretGoal = loadLivretGoal();
     const livretGoalInput = document.getElementById("livret-a-objective");
@@ -894,6 +982,20 @@
     document.getElementById("filtre-categorie").addEventListener("change", event => {
       animateSelect(event.currentTarget);
       renderTable();
+    });
+    document.querySelectorAll(".operation-tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        operationTab = tab.dataset.operationTab;
+        document.querySelectorAll(".operation-tab").forEach(candidate => {
+          const isActive = candidate === tab;
+          candidate.classList.toggle("active", isActive);
+          candidate.setAttribute("aria-selected", String(isActive));
+        });
+        renderTable();
+      });
+    });
+    document.getElementById("privacy-toggle").addEventListener("click", () => {
+      setOperationPrivacy(!operationPrivacy, true);
     });
     document.getElementById("entry-toggle").addEventListener("click", event => {
       if (editingOperationId !== null) {
