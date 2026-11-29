@@ -28,6 +28,10 @@
           <select id="budget-year"></select>
           <span class="print-period" id="print-period"></span>
         </div>
+        <div class="currency-picker">
+          <label class="visually-hidden" for="currency-select">Devise d’affichage du budget, sans conversion automatique</label>
+          <select id="currency-select" aria-label="Devise d’affichage du budget, sans conversion automatique"></select>
+        </div>
         <button class="button button-quiet" id="theme-toggle" type="button" aria-label="Activer le mode sombre" aria-pressed="false" title="Activer le mode sombre">
           <span class="theme-toggle-icon" aria-hidden="true">☾</span>
           <span class="button-label">Sombre</span>
@@ -116,27 +120,27 @@
       <section class="summary-grid" aria-label="Résumé du budget mensuel">
         <article class="summary-card income-card">
           <div class="summary-top"><span class="summary-icon income-icon" aria-hidden="true">↙</span><span class="summary-label">Revenus du mois</span></div>
-          <p class="summary-value" id="kpi-revenus">0,00 €</p>
+          <p class="summary-value" id="kpi-revenus">0</p>
           <p class="summary-note">Toutes vos entrées d'argent</p>
         </article>
         <article class="summary-card expense-card">
           <div class="summary-top"><span class="summary-icon expense-icon" aria-hidden="true">↗</span><span class="summary-label">Dépenses du mois</span></div>
-          <p class="summary-value" id="kpi-depenses">0,00 €</p>
+          <p class="summary-value" id="kpi-depenses">0</p>
           <p class="summary-note">Charges et dépenses courantes</p>
         </article>
         <article class="summary-card balance-card">
           <div class="summary-top"><span class="summary-icon balance-icon" aria-hidden="true">＝</span><span class="summary-label">Reste à vivre</span></div>
-          <p class="summary-value" id="kpi-solde">0,00 €</p>
+          <p class="summary-value" id="kpi-solde">0</p>
           <p class="summary-note">Revenus moins dépenses</p>
         </article>
         <article class="summary-card savings-card">
-          <div class="summary-top"><span class="summary-icon savings-icon" aria-hidden="true">€</span><span class="summary-label">Épargne du mois</span></div>
-          <p class="summary-value" id="kpi-epargne">0,00 €</p>
+          <div class="summary-top"><span class="summary-icon savings-icon" aria-hidden="true">¤</span><span class="summary-label">Épargne du mois</span></div>
+          <p class="summary-value" id="kpi-epargne">0</p>
           <p class="summary-note"><span id="kpi-epargne-taux">0 %</span> des revenus épargnés</p>
         </article>
         <article class="summary-card livret-card">
           <div class="summary-top"><span class="summary-icon livret-icon" aria-hidden="true">A</span><span class="summary-label">Total Livret A</span></div>
-          <p class="summary-value" id="kpi-livret-a">0,00 €</p>
+          <p class="summary-value" id="kpi-livret-a">0</p>
           <p class="summary-note">Cumul tous mois, retraits déduits</p>
         </article>
       </section>
@@ -160,7 +164,7 @@
               <option value="Livret A">Livret A</option>
               <option value="Tontine">Tontine</option>
             </select>
-            <label for="savings-goal-amount">Objectif total (€)</label>
+            <label for="savings-goal-amount">Objectif total (<span id="goal-currency-code">EUR</span>)</label>
             <input id="savings-goal-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Ex. 5 000">
             <span id="savings-goal-hint">Modifiable à tout moment. La progression suit votre cumul Livret A.</span>
           </div>
@@ -220,7 +224,7 @@
 
             <div class="form-pair">
               <div>
-                <label for="montant">Montant (€)</label>
+                <label for="montant">Montant (<span id="amount-currency-code">EUR</span>)</label>
                 <input id="montant" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required>
               </div>
               <div>
@@ -325,7 +329,62 @@
     const livretGoalStorageKey = "monBudgetLivretAObjectif";
     const savingsGoalCategoryStorageKey = "monBudgetObjectifEpargneCategorie";
     const privacyStorageKey = "monBudgetPrivacy";
-    const euro = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+    const currencyStorageKey = "monBudgetCurrency";
+    const appLocale = navigator.language || document.documentElement.lang || "fr-FR";
+    const currencyCodesFallback = "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XDR XOF XPF XSU YER ZAR ZMW ZWL".split(" ");
+    const currencyCodes = typeof Intl.supportedValuesOf === "function"
+      ? Intl.supportedValuesOf("currency")
+      : currencyCodesFallback;
+    const currencyDisplayNames = typeof Intl.DisplayNames === "function"
+      ? new Intl.DisplayNames([appLocale], { type: "currency", fallback: "code" })
+      : null;
+    const regionCurrency = Object.fromEntries([
+      ["AED", "AE"], ["AFN", "AF"], ["ALL", "AL"], ["AMD", "AM"], ["ANG", "CW SX"],
+      ["AOA", "AO"], ["ARS", "AR"], ["AUD", "AU CC CX HM KI NR TV"], ["AWG", "AW"],
+      ["AZN", "AZ"], ["BAM", "BA"], ["BBD", "BB"], ["BDT", "BD"], ["BHD", "BH"],
+      ["BIF", "BI"], ["BMD", "BM"], ["BND", "BN"], ["BOB", "BO"], ["BRL", "BR"],
+      ["BSD", "BS"], ["BTN", "BT"], ["BWP", "BW"], ["BYN", "BY"], ["BZD", "BZ"],
+      ["CAD", "CA"], ["CDF", "CD"], ["CHF", "CH LI"], ["CLP", "CL"], ["CNY", "CN"], ["COP", "CO"],
+      ["CRC", "CR"], ["CUP", "CU"], ["CVE", "CV"], ["CZK", "CZ"], ["DJF", "DJ"],
+      ["DKK", "DK FO GL"], ["DOP", "DO"], ["DZD", "DZ"], ["EGP", "EG"], ["ERN", "ER"],
+      ["ETB", "ET"],       ["EUR", "AD AT BE BG BL CY DE EE ES FI FR GF GP GR HR IE IT XK LT LU LV MC ME MF MT MQ NL PM PT RE SI SK SM VA YT"],
+      ["FJD", "FJ"], ["FKP", "FK"], ["GBP", "GB GG IM JE"], ["GEL", "GE"],
+      ["GHS", "GH"], ["GIP", "GI"], ["GMD", "GM"], ["GNF", "GN"], ["GTQ", "GT"],
+      ["GYD", "GY"], ["HKD", "HK"], ["HNL", "HN"], ["HTG", "HT"], ["HUF", "HU"],
+      ["IDR", "ID"], ["ILS", "IL PS"], ["INR", "IN"], ["IQD", "IQ"], ["IRR", "IR"],
+      ["ISK", "IS"], ["JMD", "JM"], ["JOD", "JO"], ["JPY", "JP"], ["KES", "KE"],
+      ["KGS", "KG"], ["KHR", "KH"], ["KMF", "KM"], ["KPW", "KP"], ["KRW", "KR"],
+      ["KWD", "KW"], ["KYD", "KY"], ["KZT", "KZ"], ["LAK", "LA"], ["LBP", "LB"],
+      ["LKR", "LK"], ["LRD", "LR"], ["LSL", "LS"], ["LYD", "LY"], ["MAD", "MA EH"],
+      ["MDL", "MD"], ["MGA", "MG"], ["MKD", "MK"], ["MMK", "MM"], ["MNT", "MN"],
+      ["MOP", "MO"], ["MRU", "MR"], ["MUR", "MU"], ["MVR", "MV"], ["MWK", "MW"],
+      ["MXN", "MX"], ["MYR", "MY"], ["MZN", "MZ"], ["NAD", "NA"], ["NGN", "NG"],
+      ["NIO", "NI"], ["NOK", "NO"], ["NPR", "NP"], ["NZD", "NZ CK NU PN TK"],
+      ["OMR", "OM"], ["PAB", "PA"], ["PEN", "PE"], ["PGK", "PG"], ["PHP", "PH"], ["PKR", "PK"],
+      ["PLN", "PL"], ["PYG", "PY"], ["QAR", "QA"], ["RON", "RO"], ["RSD", "RS"],
+      ["RUB", "RU"], ["RWF", "RW"], ["SAR", "SA"], ["SBD", "SB"], ["SCR", "SC"],
+      ["SDG", "SD"], ["SEK", "SE"], ["SGD", "SG"], ["SHP", "SH"], ["SOS", "SO"],
+      ["SRD", "SR"], ["SSP", "SS"], ["STN", "ST"], ["SYP", "SY"], ["SZL", "SZ"],
+      ["THB", "TH"], ["TJS", "TJ"], ["TMT", "TM"], ["TND", "TN"], ["TOP", "TO"],
+      ["TRY", "TR"], ["TTD", "TT"], ["TWD", "TW"], ["TZS", "TZ"], ["UAH", "UA"],
+      ["UGX", "UG"], ["USD", "AS BQ EC FM GU IO MH MP PR PW SV TL UM US VI"],
+      ["UYU", "UY"], ["UZS", "UZ"], ["VES", "VE"], ["VND", "VN"], ["VUV", "VU"],
+      ["WST", "WS"], ["XAF", "CF CG CM GA GQ TD"], ["XCD", "AG AI DM GD KN LC MS VC"],
+      ["XOF", "BF BJ CI GW ML NE SN TG"], ["XPF", "NC PF WF"], ["YER", "YE"],
+      ["ZAR", "ZA"], ["ZMW", "ZM"]
+    ].flatMap(([currency, regions]) =>
+      regions.split(" ").map(region => [region, currency])
+    ));
+    function localeRegion(locale) {
+      try {
+        return new Intl.Locale(locale).maximize().region;
+      } catch (error) {
+        return locale.match(/(?:^|[-_])([A-Z]{2})(?:[-_]|$)/i)?.[1]?.toUpperCase();
+      }
+    }
+    const defaultCurrencyCode = regionCurrency[localeRegion(appLocale)] || "EUR";
+    let currencyCode = defaultCurrencyCode;
+    let currencyFormatter = new Intl.NumberFormat(appLocale, { style: "currency", currency: currencyCode });
     let budgets = {};
     let operations;
     let savingsGoal = 0;
@@ -437,6 +496,74 @@
       toast.classList.add("toast-visible");
       window.clearTimeout(toastTimer);
       toastTimer = window.setTimeout(() => toast.classList.remove("toast-visible"), 3200);
+    }
+
+    function currencyName(code) {
+      return currencyDisplayNames?.of(code) || code;
+    }
+
+    function populateCurrencyOptions() {
+      const select = document.getElementById("currency-select");
+      select.replaceChildren(...currencyCodes.map(code => {
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = `${code} — ${currencyName(code)}`;
+        return option;
+      }));
+      select.value = currencyCode;
+    }
+
+    function updateCurrencyControls() {
+      const select = document.getElementById("currency-select");
+      select.value = currencyCode;
+      select.title = `${currencyCode} — ${currencyName(currencyCode)}. Les montants ne sont pas convertis.`;
+      document.getElementById("amount-currency-code").textContent = currencyCode;
+      document.getElementById("goal-currency-code").textContent = currencyCode;
+      const fractionDigits = currencyFormatter.resolvedOptions().maximumFractionDigits;
+      const step = fractionDigits === 0 ? "1" : `0.${"0".repeat(fractionDigits - 1)}1`;
+      document.getElementById("montant").step = step;
+      document.getElementById("savings-goal-amount").step = step;
+      document.getElementById("montant").placeholder =
+        new Intl.NumberFormat(appLocale, {
+          minimumFractionDigits: fractionDigits,
+          maximumFractionDigits: fractionDigits
+        }).format(0);
+      const currencyPart = currencyFormatter.formatToParts(0).find(part => part.type === "currency");
+      document.querySelector(".savings-icon").textContent = currencyPart?.value || currencyCode;
+    }
+
+    function loadCurrencyPreference() {
+      try {
+        const savedCurrency = localStorage.getItem(currencyStorageKey);
+        if (savedCurrency === null) return defaultCurrencyCode;
+        if (currencyCodes.includes(savedCurrency)) return savedCurrency;
+        throw new Error("La devise enregistrée n’est pas prise en charge.");
+      } catch (error) {
+        console.error(error);
+        showToast("Impossible de lire la devise enregistrée sur cet appareil.");
+        return defaultCurrencyCode;
+      }
+    }
+
+    function setCurrencyPreference(code, persist = true) {
+      if (!currencyCodes.includes(code)) {
+        showToast("Cette devise n’est pas prise en charge.");
+        return false;
+      }
+      if (persist) {
+        try {
+          localStorage.setItem(currencyStorageKey, code);
+        } catch (error) {
+          console.error(error);
+          showToast("Impossible d’enregistrer la devise sur cet appareil.");
+          return false;
+        }
+      }
+      currencyCode = code;
+      currencyFormatter = new Intl.NumberFormat(appLocale, { style: "currency", currency: currencyCode });
+      updateCurrencyControls();
+      render();
+      return true;
     }
 
     function loadSavingsGoal() {
@@ -570,7 +697,7 @@
 
     function animateCurrency(element, value) {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        element.textContent = euro.format(value);
+        element.textContent = currencyFormatter.format(value);
         return;
       }
       const start = 0;
@@ -579,7 +706,7 @@
       function tick(now) {
         const progress = Math.min(1, (now - startedAt) / duration);
         const eased = 1 - Math.pow(1 - progress, 3);
-        element.textContent = euro.format(start + (value - start) * eased);
+        element.textContent = currencyFormatter.format(start + (value - start) * eased);
         if (progress < 1) requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
@@ -653,6 +780,11 @@
         operation => Number(operation.montant)
       );
       const balance = income - expenses - savings;
+      const fractionDigits = currencyFormatter.resolvedOptions().maximumFractionDigits;
+      const formatSpreadsheetAmount = amount => Number(amount).toFixed(fractionDigits);
+      const excelNumberFormat = fractionDigits === 0
+        ? "#,##0"
+        : `#,##0.${"0".repeat(fractionDigits)}`;
       const operationRows = operations.map(operation => {
         const signedAmount = operation.type === "retrait" ? -1 : 1;
         return `
@@ -660,9 +792,9 @@
           <td>${typeLabels[operation.type]}</td>
           <td>${escapeHtml(operation.categorie)}</td>
           <td>${escapeHtml(operation.libelle)}</td>
-          <td class="amount">${(signedAmount * Number(operation.montant)).toFixed(2)}</td>
+          <td class="amount">${formatSpreadsheetAmount(signedAmount * Number(operation.montant))}</td>
           <td>${operation.frequence}</td>
-          <td class="amount">${(signedAmount * monthlyAmount(operation)).toFixed(2)}</td>
+          <td class="amount">${formatSpreadsheetAmount(signedAmount * monthlyAmount(operation))}</td>
         </tr>`;
       }).join("");
       const spreadsheet = `<!DOCTYPE html>
@@ -687,7 +819,7 @@
             th { background: #625ee8; color: #fff; text-align: left; padding: 9px 10px; border: 1px solid #514bd0; }
             td { padding: 8px 10px; border: 1px solid #e5e8f1; }
             tbody tr:nth-child(even) { background: #f7f8fc; }
-            .amount { text-align: right; mso-number-format: "#,##0.00 €"; }
+            .amount { text-align: right; mso-number-format: "${excelNumberFormat} \\"${currencyCode}\\""; }
           </style>
         </head>
         <body>
@@ -696,20 +828,20 @@
             <tr><td class="period" colspan="6">Budget du mois — ${escapeHtml(selectedPeriodLabel())}</td></tr>
             <tr><td colspan="6">&nbsp;</td></tr>
             <tr>
-              <td class="summary-label">Revenus</td><td class="summary-value income amount">${income.toFixed(2)}</td>
-              <td class="summary-label">Dépenses</td><td class="summary-value expense amount">${expenses.toFixed(2)}</td>
-              <td class="summary-label">Épargne</td><td class="summary-value saving amount">${savings.toFixed(2)}</td>
+              <td class="summary-label">Revenus</td><td class="summary-value income amount">${formatSpreadsheetAmount(income)}</td>
+              <td class="summary-label">Dépenses</td><td class="summary-value expense amount">${formatSpreadsheetAmount(expenses)}</td>
+              <td class="summary-label">Épargne</td><td class="summary-value saving amount">${formatSpreadsheetAmount(savings)}</td>
             </tr>
             <tr>
               <td class="summary-label" colspan="2">Reste à vivre</td>
-              <td class="summary-value ${balance < 0 ? "expense" : "income"} amount">${balance.toFixed(2)}</td>
+              <td class="summary-value ${balance < 0 ? "expense" : "income"} amount">${formatSpreadsheetAmount(balance)}</td>
               <td class="summary-label" colspan="2">Total Livret A</td>
-              <td class="summary-value saving amount">${livretA.toFixed(2)}</td>
+              <td class="summary-value saving amount">${formatSpreadsheetAmount(livretA)}</td>
             </tr>
             <tr><td class="section" colspan="6">Détail des opérations</td></tr>
             <tr>
               <th>Type</th><th>Catégorie</th><th>Libellé</th>
-              <th>Montant (€)</th><th>Fréquence</th><th>Impact mensuel (€)</th>
+              <th>Montant (${currencyCode})</th><th>Fréquence</th><th>Impact mensuel (${currencyCode})</th>
             </tr>
             <tbody>${operationRows}</tbody>
           </table>
@@ -728,6 +860,7 @@
         format: "mon-budget-backup",
         version: 2,
         budgets,
+        currency: currencyCode,
         livretGoal: savingsGoal,
         savingsGoalCategory
       };
@@ -777,12 +910,29 @@
 
     function parseAmount(value) {
       if (typeof value === "number") return value;
-      const cleaned = String(value)
-        .replace(/\s/g, "")
-        .replace("€", "")
-        .replace(/\.(?=\d{3}(?:[^\d]|$))/g, "")
-        .replace(",", ".");
-      const amount = Number(cleaned);
+      const cleaned = String(value).trim().replace(/[^\d,.\-+]/g, "");
+      if (!cleaned) return 0;
+      const lastSeparatorIndex = Math.max(cleaned.lastIndexOf(","), cleaned.lastIndexOf("."));
+      if (lastSeparatorIndex === -1) return Number.isFinite(Number(cleaned)) ? Number(cleaned) : 0;
+
+      const lastSeparator = cleaned[lastSeparatorIndex];
+      const hasBothSeparators = cleaned.includes(",") && cleaned.includes(".");
+      const groups = cleaned.split(lastSeparator);
+      const localeDecimalSeparator = new Intl.NumberFormat(appLocale)
+        .formatToParts(1.1)
+        .find(part => part.type === "decimal").value;
+      const looksLikeGrouping = !hasBothSeparators &&
+        groups.length > 1 &&
+        groups[0].length >= 1 && groups[0].length <= 3 &&
+        groups.slice(1).every(group => group.length === 3);
+      const decimalSeparator = hasBothSeparators ||
+        !looksLikeGrouping || (lastSeparator === localeDecimalSeparator && groups.length === 2)
+        ? lastSeparator
+        : "";
+      const normalized = decimalSeparator
+        ? `${cleaned.slice(0, lastSeparatorIndex).replace(/[.,]/g, "")}.${cleaned.slice(lastSeparatorIndex + 1).replace(/[.,]/g, "")}`
+        : cleaned.replace(/[.,]/g, "");
+      const amount = Number(normalized);
       return Number.isFinite(amount) ? amount : 0;
     }
 
@@ -981,11 +1131,11 @@
       if (remaining === 0) {
         status.textContent = "Objectif atteint !";
         detail.textContent = savingsGoalTotal > savingsGoal
-          ? `Objectif dépassé de ${euro.format(savingsGoalTotal - savingsGoal)}.`
+          ? `Objectif dépassé de ${currencyFormatter.format(savingsGoalTotal - savingsGoal)}.`
           : "Bravo, vous avez atteint votre objectif.";
       } else {
         status.textContent = `${percentageLabel} % de votre objectif atteint`;
-        detail.textContent = `Encore ${euro.format(remaining)} pour atteindre votre objectif.`;
+        detail.textContent = `Encore ${currencyFormatter.format(remaining)} pour atteindre votre objectif.`;
       }
     }
 
@@ -1013,11 +1163,11 @@
         const name = document.createElement("span");
         name.textContent = category;
         const value = document.createElement("strong");
-        value.textContent = euro.format(amount);
+        value.textContent = currencyFormatter.format(amount);
         const sharePercentage = amount / totalExpenses * 100;
         const share = document.createElement("span");
         share.className = "breakdown-share";
-        share.textContent = `${sharePercentage.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
+        share.textContent = `${sharePercentage.toLocaleString(appLocale, { maximumFractionDigits: 1 })} %`;
         const valueGroup = document.createElement("span");
         valueGroup.className = "breakdown-value";
         valueGroup.append(value, share);
@@ -1027,7 +1177,7 @@
         track.setAttribute("role", "img");
         track.setAttribute(
           "aria-label",
-          `${category} : ${euro.format(amount)}, ${share.textContent} des dépenses`
+          `${category} : ${currencyFormatter.format(amount)}, ${share.textContent} des dépenses`
         );
         const bar = document.createElement("span");
         bar.className = `progress-bar progress-${index % 5}`;
@@ -1068,7 +1218,7 @@
           const cell = document.createElement("td");
           cell.className = "annual-total";
           cell.dataset.label = label;
-          cell.textContent = euro.format(amount);
+          cell.textContent = currencyFormatter.format(amount);
           row.append(cell);
         });
         tbody.append(row);
@@ -1128,8 +1278,8 @@
             operation.type === "epargne" ? "amount-saving" : ""
         }`;
         amountCell.textContent = operationPrivacy
-          ? "•••• €"
-          : `${operation.type === "revenu" ? "+" : "−"} ${euro.format(monthlyAmount(operation))}`;
+          ? `•••• ${currencyCode}`
+          : `${operation.type === "revenu" ? "+" : "−"} ${currencyFormatter.format(monthlyAmount(operation))}`;
         const actionCell = document.createElement("td");
         actionCell.className = "action-cell";
         const editButton = document.createElement("button");
@@ -1306,6 +1456,9 @@
     document.getElementById("theme-toggle").addEventListener("click", () => {
       setTheme(!document.body.classList.contains("dark-mode"), true);
     });
+    document.getElementById("currency-select").addEventListener("change", event => {
+      setCurrencyPreference(event.currentTarget.value);
+    });
     document.getElementById("filtre-categorie").addEventListener("change", event => {
       animateSelect(event.currentTarget);
       renderTable();
@@ -1433,8 +1586,11 @@
         let restoredBudgets;
         const hasLivretGoal = backup.version === 2 &&
           Object.prototype.hasOwnProperty.call(backup, "livretGoal");
+        const hasCurrency = backup.version === 2 &&
+          Object.prototype.hasOwnProperty.call(backup, "currency");
         let restoredSavingsGoal = savingsGoal;
         let restoredSavingsGoalCategory = savingsGoalCategory;
+        let restoredCurrency = currencyCode;
         if (backup.version === 2 && isValidBudgets(backup.budgets)) {
           restoredBudgets = normalizeBudgetIds(backup.budgets);
         } else if (backup.version === 1 && isValidOperations(backup.operations)) {
@@ -1443,6 +1599,12 @@
           };
         } else {
           throw new Error("Ce fichier n’est pas une sauvegarde Mon Budget valide.");
+        }
+        if (hasCurrency) {
+          if (typeof backup.currency !== "string" || !currencyCodes.includes(backup.currency)) {
+            throw new Error("La devise de cette sauvegarde n’est pas prise en charge.");
+          }
+          restoredCurrency = backup.currency;
         }
         if (hasLivretGoal) {
           if (typeof backup.livretGoal !== "number" ||
@@ -1463,13 +1625,20 @@
         if (saveBudgets(restoredBudgets)) {
           operations = (budgets[currentPeriodKey()] || []).map(operation => ({ ...operation }));
           populateFilters();
+          const currencySaved = !hasCurrency || setCurrencyPreference(restoredCurrency);
           const goalSaved = !hasLivretGoal ||
             (saveSavingsGoal(restoredSavingsGoal) && saveSavingsGoalCategory(restoredSavingsGoalCategory));
-          if (!goalSaved) {
+          if (!currencySaved || !goalSaved) {
             render();
-            showToast("Budget restauré, mais l’objectif d’épargne n’a pas pu être enregistré.");
+            if (!currencySaved && !goalSaved) {
+              showToast("Budget restauré, mais la devise et l’objectif d’épargne n’ont pas pu être enregistrés.");
+            } else if (!currencySaved) {
+              showToast("Budget restauré, mais la devise n’a pas pu être enregistrée.");
+            } else {
+              showToast("Budget restauré, mais l’objectif d’épargne n’a pas pu être enregistré.");
+            }
           } else {
-            if (!hasLivretGoal) render();
+            if (!hasLivretGoal && !hasCurrency) render();
             showToast(`Sauvegarde restaurée. Budget affiché : ${selectedPeriodLabel()}.`);
           }
         }
@@ -1526,6 +1695,10 @@
     });
 
     try {
+      currencyCode = loadCurrencyPreference();
+      currencyFormatter = new Intl.NumberFormat(appLocale, { style: "currency", currency: currencyCode });
+      populateCurrencyOptions();
+      updateCurrencyControls();
       budgets = loadBudgets();
       operations = (budgets[currentPeriodKey()] || []).map(operation => ({ ...operation }));
       populateCategories();

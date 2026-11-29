@@ -75,7 +75,8 @@ button { color: inherit; }
 .topbar-right { display: flex; align-items: center; gap: 12px; }
 .entry-toggle-icon { font-size: 18px; line-height: 1; }
 .period-picker { display: flex; align-items: center; gap: 7px; }
-.period-picker select {
+.period-picker select,
+.currency-picker select {
   min-height: 38px;
   border: 1px solid #e8eaf1;
   border-radius: 999px;
@@ -84,10 +85,11 @@ button { color: inherit; }
   padding: 0 14px;
   font-size: 12px;
   font-weight: 600;
-  text-transform: capitalize;
   transition: transform .15s ease, box-shadow .2s ease;
 }
-.period-picker select:active, #budget-form select:active, .filter-wrap select:active {
+.period-picker select { text-transform: capitalize; }
+.currency-picker select { max-width: 170px; }
+.period-picker select:active, .currency-picker select:active, #budget-form select:active, .filter-wrap select:active {
   transform: scale(.98);
 }
 #budget-month { min-width: 118px; }
@@ -612,6 +614,7 @@ footer span { padding: 0 4px; color: #c1c3ce; }
   }
   body.dark-mode .button-quiet:hover { background: #30364c; }
   body.dark-mode .period-picker select,
+  body.dark-mode .currency-picker select,
   body.dark-mode #budget-form input,
   body.dark-mode #budget-form select,
   body.dark-mode .filter-wrap select,
@@ -622,6 +625,7 @@ footer span { padding: 0 4px; color: #c1c3ce; }
     color: var(--ink);
   }
   body.dark-mode .period-picker select { color: #d3d7e5; }
+  body.dark-mode .currency-picker select { color: #d3d7e5; }
   body.dark-mode .summary-card,
   body.dark-mode .panel {
     border-color: #30364b;
@@ -706,6 +710,7 @@ footer span { padding: 0 4px; color: #c1c3ce; }
   .topbar-right .button { width: 40px; min-height: 40px; padding: 0; }
   .topbar-right .button-label { display: none; }
   .topbar-right .button svg { width: 17px; height: 17px; }
+  .currency-picker select { min-height: 40px; padding: 0 11px; }
   .welcome-row {
     min-height: 170px;
     padding-right: 8px;
@@ -908,7 +913,7 @@ body.entry-mode .operation-panel { display: block; }
   .topbar-right .button, .operation-panel, .table-actions, .action-cell,
   .privacy-note, .toast, footer { display: none !important; }
   .topbar-right { display: flex !important; }
-  .period-picker select { display: none; }
+  .period-picker select, .currency-picker select { display: none; }
   .print-period { display: inline !important; color: #777e92; font-size: 10pt; font-weight: 600; text-transform: capitalize; }
   .welcome-row { min-height: 36mm; padding: 5mm 0 0; margin-bottom: 5mm; }
   .welcome-art { width: 67mm; height: 43mm; flex-basis: 67mm; opacity: 1; }
