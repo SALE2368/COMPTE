@@ -155,11 +155,44 @@
             <p class="goal-detail" id="livret-goal-detail">Votre cumul Livret A sera comparé à cet objectif.</p>
           </div>
           <div class="goal-input-wrap">
-            <label for="livret-a-objective">Objectif total (€)</label>
-            <input id="livret-a-objective" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Ex. 5 000">
-            <span>Modifiable à tout moment. La progression suit votre cumul Livret A.</span>
+            <label for="savings-goal-category">Épargne à suivre</label>
+            <select id="savings-goal-category" aria-label="Choisir le type d’épargne pour l’objectif">
+              <option value="Livret A">Livret A</option>
+              <option value="Tontine">Tontine</option>
+            </select>
+            <label for="savings-goal-amount">Objectif total (€)</label>
+            <input id="savings-goal-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Ex. 5 000">
+            <span id="savings-goal-hint">Modifiable à tout moment. La progression suit votre cumul Livret A.</span>
           </div>
         </div>
+      </section>
+
+      <section class="panel annual-report-panel" aria-labelledby="annual-report-heading">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">VUE PAR ANNÉE</p>
+            <h2 id="annual-report-heading">Bilan annuel</h2>
+          </div>
+          <span class="heading-icon" aria-hidden="true">▤</span>
+        </div>
+        <p class="panel-description" id="annual-report-description">
+          Totaux des revenus, dépenses, épargne nette et reste à vivre pour chaque année enregistrée.
+        </p>
+        <div class="table-wrap annual-report-table-wrap">
+          <table class="annual-report-table" aria-describedby="annual-report-description">
+            <thead>
+              <tr>
+                <th scope="col">Année</th>
+                <th scope="col" class="annual-total">Revenus</th>
+                <th scope="col" class="annual-total">Dépenses</th>
+                <th scope="col" class="annual-total">Épargne nette</th>
+                <th scope="col" class="annual-total">Reste à vivre</th>
+              </tr>
+            </thead>
+            <tbody id="annual-report-table-body"></tbody>
+          </table>
+        </div>
+        <p class="annual-report-empty" id="annual-report-empty" hidden>Aucune année enregistrée pour le moment.</p>
       </section>
 
       <section class="content-grid">
@@ -274,7 +307,7 @@
         "Loisirs & divers"
       ],
       revenu: ["Salaire", "Revenus secondaires", "Aides & allocations", "Autres revenus"],
-      epargne: ["Livret A", "Compte bloqué", "Compte à terme"]
+      epargne: ["Livret A", "Tontine"]
     };
 
     const sampleOperations = [
@@ -290,11 +323,13 @@
     const legacyStorageKey = "monBudgetData";
     const themeStorageKey = "monBudgetTheme";
     const livretGoalStorageKey = "monBudgetLivretAObjectif";
+    const savingsGoalCategoryStorageKey = "monBudgetObjectifEpargneCategorie";
     const privacyStorageKey = "monBudgetPrivacy";
     const euro = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
     let budgets = {};
     let operations;
-    let livretGoal = 0;
+    let savingsGoal = 0;
+    let savingsGoalCategory = "Livret A";
     let operationPrivacy = true;
     let operationTab = "TOUT";
     let editingOperationId = null;
@@ -388,10 +423,10 @@
       }, 0);
     }
 
-    function totalSavings(entries) {
+    function totalSavings(entries, amountForOperation = monthlyAmount) {
       return entries.reduce((total, operation) => {
-        if (operation.type === "epargne") return total + monthlyAmount(operation);
-        if (operation.type === "retrait") return total - monthlyAmount(operation);
+        if (operation.type === "epargne") return total + amountForOperation(operation);
+        if (operation.type === "retrait") return total - amountForOperation(operation);
         return total;
       }, 0);
     }
@@ -404,30 +439,59 @@
       toastTimer = window.setTimeout(() => toast.classList.remove("toast-visible"), 3200);
     }
 
-    function loadLivretGoal() {
+    function loadSavingsGoal() {
       try {
         const savedGoal = localStorage.getItem(livretGoalStorageKey);
         if (savedGoal === null) return 0;
         const goal = Number(savedGoal);
         if (Number.isFinite(goal) && goal > 0) return goal;
-        throw new Error("L’objectif du Livret A enregistré est invalide.");
+        throw new Error("L’objectif d’épargne enregistré est invalide.");
       } catch (error) {
         console.error(error);
-        showToast("Impossible de lire l’objectif du Livret A enregistré sur cet appareil.");
+        showToast("Impossible de lire l’objectif d’épargne enregistré sur cet appareil.");
         return 0;
       }
     }
 
-    function saveLivretGoal(goal) {
+    function saveSavingsGoal(goal) {
       try {
         if (goal > 0) localStorage.setItem(livretGoalStorageKey, String(goal));
         else localStorage.removeItem(livretGoalStorageKey);
       } catch (error) {
         console.error(error);
-        showToast("Impossible d’enregistrer l’objectif du Livret A sur cet appareil.");
+        showToast("Impossible d’enregistrer l’objectif d’épargne sur cet appareil.");
         return false;
       }
-      livretGoal = goal;
+      savingsGoal = goal;
+      render();
+      return true;
+    }
+
+    function loadSavingsGoalCategory() {
+      try {
+        const category = localStorage.getItem(savingsGoalCategoryStorageKey);
+        if (category === null) return "Livret A";
+        if (categoriesConfig.epargne.includes(category)) return category;
+        throw new Error("Le type d’épargne de l’objectif enregistré est invalide.");
+      } catch (error) {
+        console.error(error);
+        showToast("Impossible de lire le type d’épargne de l’objectif sur cet appareil.");
+        return "Livret A";
+      }
+    }
+
+    function saveSavingsGoalCategory(category) {
+      try {
+        if (!categoriesConfig.epargne.includes(category)) {
+          throw new Error("Le type d’épargne de l’objectif est invalide.");
+        }
+        localStorage.setItem(savingsGoalCategoryStorageKey, category);
+      } catch (error) {
+        console.error(error);
+        showToast("Impossible d’enregistrer le type d’épargne de l’objectif sur cet appareil.");
+        return false;
+      }
+      savingsGoalCategory = category;
       render();
       return true;
     }
@@ -584,7 +648,10 @@
         .filter(operation => operation.type === "depense")
         .reduce((sum, operation) => sum + monthlyAmount(operation), 0);
       const savings = totalSavings(operations);
-      const livretA = totalLivretA(operations);
+      const livretA = totalLivretA(
+        Object.values(budgets).flat(),
+        operation => Number(operation.montant)
+      );
       const balance = income - expenses - savings;
       const operationRows = operations.map(operation => {
         const signedAmount = operation.type === "retrait" ? -1 : 1;
@@ -661,7 +728,8 @@
         format: "mon-budget-backup",
         version: 2,
         budgets,
-        livretGoal
+        livretGoal: savingsGoal,
+        savingsGoalCategory
       };
       downloadFile(
         JSON.stringify(backup, null, 2),
@@ -721,7 +789,7 @@
     function inferOperationType(category, label, amount) {
       const text = `${category} ${label}`.toLowerCase();
       if (/retrait|retrait livret/.test(text)) return "retrait";
-      if (/livret|épargne|epargne|placement|économ/.test(text)) return "epargne";
+      if (/livret|tontine|épargne|epargne|placement|économ/.test(text)) return "epargne";
       if (/salaire|revenu|allocation|aide|prime|bourse|pension/.test(text)) return "revenu";
       if (amount > 0 && /plus|entrée|encaisse/.test(text)) return "revenu";
       return "depense";
@@ -731,9 +799,8 @@
       const text = `${category} ${label}`.toLowerCase();
       if (type === "retrait") return "Livret A";
       if (type === "epargne") {
-        if (/livret/.test(text)) return "Livret A";
-        if (/terme/.test(text)) return "Compte à terme";
-        return "Compte bloqué";
+        if (/tontine/.test(text)) return "Tontine";
+        return "Livret A";
       }
       if (type === "revenu") {
         if (/salaire|paie/.test(text)) return "Salaire";
@@ -754,7 +821,9 @@
       const get = names => {
         for (const name of names) {
           const index = columnMap[name];
-          if (index !== undefined && raw[index] !== undefined) return raw[index].trim();
+          if (index !== undefined && raw[index] !== undefined && raw[index] !== null) {
+            return String(raw[index]).trim();
+          }
         }
         return "";
       };
@@ -771,7 +840,7 @@
         épargne: "epargne", epargne: "epargne",
         retrait: "retrait"
       }[declaredType.toLowerCase()] || inferOperationType(categoryText, label, amount);
-      if (/^-\s*\d/.test(amountText)) type = "depense";
+      if (/^-\s*\d/.test(amountText) && type !== "retrait") type = "depense";
       const frequency = /annuel|année|year/i.test(frequencyText) ? "Annuel" :
         /ponctuel|unique/i.test(frequencyText) ? "Ponctuel" : "Mensuel";
       const category = inferCategory(type, categoryText, label);
@@ -873,26 +942,37 @@
       const livretTotalElement = document.getElementById("kpi-livret-a");
       animateCurrency(livretTotalElement, livretATotal);
       livretTotalElement.classList.toggle("negative-balance", livretATotal < 0);
-      renderLivretGoal(livretATotal);
+      const savingsGoalTotal = savingsGoalCategory === "Livret A"
+        ? livretATotal
+        : Object.values(budgets).flat().reduce((total, operation) =>
+          operation.type === "epargne" && operation.categorie === savingsGoalCategory
+            ? total + Number(operation.montant)
+            : total, 0);
+      renderLivretGoal(savingsGoalTotal);
     }
 
-    function renderLivretGoal(livretATotal) {
+    function renderLivretGoal(savingsGoalTotal) {
       const progress = document.getElementById("livret-goal-progress");
       const bar = document.getElementById("livret-goal-bar");
       const status = document.getElementById("livret-goal-status");
       const detail = document.getElementById("livret-goal-detail");
+      const heading = document.getElementById("livret-goal-heading");
+      const hint = document.getElementById("savings-goal-hint");
+      heading.textContent = `Votre objectif ${savingsGoalCategory}`;
+      hint.textContent = `Modifiable à tout moment. La progression suit votre cumul ${savingsGoalCategory}.`;
+      progress.setAttribute("aria-label", `Progression vers l’objectif ${savingsGoalCategory}`);
 
-      if (livretGoal <= 0) {
+      if (savingsGoal <= 0) {
         status.textContent = "Définissez un montant pour suivre votre progression.";
-        detail.textContent = "Votre cumul Livret A sera comparé à cet objectif.";
+        detail.textContent = `Votre cumul ${savingsGoalCategory} sera comparé à cet objectif.`;
         progress.setAttribute("aria-valuenow", "0");
         progress.setAttribute("aria-valuetext", "Aucun objectif défini");
         bar.style.width = "0%";
         return;
       }
 
-      const percentage = Math.min(100, Math.max(0, livretATotal / livretGoal * 100));
-      const remaining = Math.max(0, livretGoal - livretATotal);
+      const percentage = Math.min(100, Math.max(0, savingsGoalTotal / savingsGoal * 100));
+      const remaining = Math.max(0, savingsGoal - savingsGoalTotal);
       const percentageLabel = Math.round(percentage);
       progress.setAttribute("aria-valuenow", String(percentageLabel));
       progress.setAttribute("aria-valuetext", `${percentageLabel} % de l’objectif atteint`);
@@ -900,8 +980,8 @@
 
       if (remaining === 0) {
         status.textContent = "Objectif atteint !";
-        detail.textContent = livretATotal > livretGoal
-          ? `Objectif dépassé de ${euro.format(livretATotal - livretGoal)}.`
+        detail.textContent = savingsGoalTotal > savingsGoal
+          ? `Objectif dépassé de ${euro.format(savingsGoalTotal - savingsGoal)}.`
           : "Bravo, vous avez atteint votre objectif.";
       } else {
         status.textContent = `${percentageLabel} % de votre objectif atteint`;
@@ -955,6 +1035,43 @@
         track.append(bar);
         row.append(labels, track);
         container.append(row);
+      });
+    }
+
+    function renderAnnualReport() {
+      const tbody = document.getElementById("annual-report-table-body");
+      const emptyState = document.getElementById("annual-report-empty");
+      const years = [...new Set(Object.keys(budgets).map(period => period.slice(0, 4)))]
+        .sort((a, b) => Number(b) - Number(a));
+      tbody.replaceChildren();
+      emptyState.hidden = years.length > 0;
+
+      years.forEach(year => {
+        const yearOperations = Object.entries(budgets)
+          .filter(([period]) => period.startsWith(`${year}-`))
+          .flatMap(([, entries]) => entries);
+        const income = yearOperations
+          .filter(operation => operation.type === "revenu")
+          .reduce((total, operation) => total + Number(operation.montant), 0);
+        const expenses = yearOperations
+          .filter(operation => operation.type === "depense")
+          .reduce((total, operation) => total + Number(operation.montant), 0);
+        const savings = totalSavings(yearOperations, operation => Number(operation.montant));
+        const balance = income - expenses - savings;
+        const row = document.createElement("tr");
+        const yearCell = document.createElement("th");
+        yearCell.scope = "row";
+        yearCell.textContent = year;
+        row.append(yearCell);
+        [["Revenus", income], ["Dépenses", expenses], ["Épargne nette", savings], ["Reste à vivre", balance]]
+          .forEach(([label, amount]) => {
+          const cell = document.createElement("td");
+          cell.className = "annual-total";
+          cell.dataset.label = label;
+          cell.textContent = euro.format(amount);
+          row.append(cell);
+        });
+        tbody.append(row);
       });
     }
 
@@ -1037,6 +1154,7 @@
     function render() {
       renderSummary();
       renderBreakdown();
+      renderAnnualReport();
       renderTable();
     }
 
@@ -1145,19 +1263,27 @@
       });
     }
     renderPeriodPicker();
-    livretGoal = loadLivretGoal();
-    const livretGoalInput = document.getElementById("livret-a-objective");
-    livretGoalInput.value = livretGoal > 0 ? String(livretGoal) : "";
-    livretGoalInput.addEventListener("change", event => {
+    savingsGoal = loadSavingsGoal();
+    savingsGoalCategory = loadSavingsGoalCategory();
+    const savingsGoalCategorySelect = document.getElementById("savings-goal-category");
+    savingsGoalCategorySelect.value = savingsGoalCategory;
+    savingsGoalCategorySelect.addEventListener("change", event => {
+      const select = event.currentTarget;
+      const nextCategory = select.value;
+      if (!saveSavingsGoalCategory(nextCategory)) select.value = savingsGoalCategory;
+    });
+    const savingsGoalInput = document.getElementById("savings-goal-amount");
+    savingsGoalInput.value = savingsGoal > 0 ? String(savingsGoal) : "";
+    savingsGoalInput.addEventListener("change", event => {
       const input = event.currentTarget;
       const value = input.value.trim();
       const nextGoal = value === "" ? 0 : Number(value);
       if (!Number.isFinite(nextGoal) || nextGoal < 0 || (value !== "" && nextGoal === 0)) {
-        input.value = livretGoal > 0 ? String(livretGoal) : "";
+        input.value = savingsGoal > 0 ? String(savingsGoal) : "";
         showToast("Saisissez un objectif supérieur à zéro ou laissez le champ vide pour le supprimer.");
         return;
       }
-      if (!saveLivretGoal(nextGoal)) input.value = livretGoal > 0 ? String(livretGoal) : "";
+      if (!saveSavingsGoal(nextGoal)) input.value = savingsGoal > 0 ? String(savingsGoal) : "";
     });
     document.getElementById("budget-month").addEventListener("change", event => {
       animateSelect(event.currentTarget);
@@ -1307,7 +1433,8 @@
         let restoredBudgets;
         const hasLivretGoal = backup.version === 2 &&
           Object.prototype.hasOwnProperty.call(backup, "livretGoal");
-        let restoredLivretGoal = livretGoal;
+        let restoredSavingsGoal = savingsGoal;
+        let restoredSavingsGoalCategory = savingsGoalCategory;
         if (backup.version === 2 && isValidBudgets(backup.budgets)) {
           restoredBudgets = normalizeBudgetIds(backup.budgets);
         } else if (backup.version === 1 && isValidOperations(backup.operations)) {
@@ -1320,17 +1447,27 @@
         if (hasLivretGoal) {
           if (typeof backup.livretGoal !== "number" ||
             !Number.isFinite(backup.livretGoal) || backup.livretGoal < 0) {
-            throw new Error("L’objectif du Livret A de cette sauvegarde est invalide.");
+            throw new Error("L’objectif d’épargne de cette sauvegarde est invalide.");
           }
-          restoredLivretGoal = backup.livretGoal;
+          restoredSavingsGoal = backup.livretGoal;
+          if (Object.prototype.hasOwnProperty.call(backup, "savingsGoalCategory")) {
+            if (typeof backup.savingsGoalCategory !== "string" ||
+              !categoriesConfig.epargne.includes(backup.savingsGoalCategory)) {
+              throw new Error("Le type d’épargne de l’objectif de cette sauvegarde est invalide.");
+            }
+            restoredSavingsGoalCategory = backup.savingsGoalCategory;
+          } else {
+            restoredSavingsGoalCategory = "Livret A";
+          }
         }
         if (saveBudgets(restoredBudgets)) {
           operations = (budgets[currentPeriodKey()] || []).map(operation => ({ ...operation }));
           populateFilters();
-          const goalSaved = !hasLivretGoal || saveLivretGoal(restoredLivretGoal);
+          const goalSaved = !hasLivretGoal ||
+            (saveSavingsGoal(restoredSavingsGoal) && saveSavingsGoalCategory(restoredSavingsGoalCategory));
           if (!goalSaved) {
             render();
-            showToast("Budget restauré, mais l’objectif du Livret A n’a pas pu être enregistré.");
+            showToast("Budget restauré, mais l’objectif d’épargne n’a pas pu être enregistré.");
           } else {
             if (!hasLivretGoal) render();
             showToast(`Sauvegarde restaurée. Budget affiché : ${selectedPeriodLabel()}.`);
