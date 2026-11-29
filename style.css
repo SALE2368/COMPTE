@@ -78,10 +78,10 @@ button { color: inherit; }
 .period-picker select {
   min-height: 38px;
   border: 1px solid #e8eaf1;
-  border-radius: 10px;
+  border-radius: 999px;
   background: #fff;
   color: #555c72;
-  padding: 0 10px;
+  padding: 0 14px;
   font-size: 12px;
   font-weight: 600;
   text-transform: capitalize;
@@ -102,7 +102,7 @@ button { color: inherit; }
   gap: 8px;
   padding: 0 15px;
   border: 0;
-  border-radius: 11px;
+  border-radius: 999px;
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;
