@@ -98,7 +98,15 @@ button { color: inherit; }
   transition: transform .15s ease, box-shadow .2s ease;
 }
 .period-picker select { text-transform: capitalize; }
-.currency-picker select { max-width: 150px; }
+.currency-picker select {
+  width: 78px;
+  max-width: 78px;
+  min-height: 28px;
+  padding: 0 6px;
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+}
 .period-picker select:active, .currency-picker select:active, #budget-form select:active, .filter-wrap select:active {
   transform: scale(.98);
 }
@@ -764,7 +772,7 @@ footer span { padding: 0 4px; color: #c1c3ce; }
   .topbar-right .button { width: 40px; min-height: 40px; padding: 0; }
   .topbar-right .button-label { display: none; }
   .topbar-right .button svg { width: 17px; height: 17px; }
-  .currency-picker select { min-height: 40px; padding: 0 11px; }
+  .currency-picker select { min-height: 30px; padding: 0 6px; }
   .welcome-row {
     min-height: 170px;
     padding-right: 8px;
