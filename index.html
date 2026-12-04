@@ -291,7 +291,7 @@
           <button class="operation-tab" id="tab-depense" type="button" role="tab" aria-selected="false" data-operation-tab="depense">Dépenses <span id="count-depense">0</span></button>
           <button class="operation-tab" id="tab-epargne" type="button" role="tab" aria-selected="false" data-operation-tab="epargne">Épargne <span id="count-epargne">0</span></button>
         </div>
-        <p class="recurrence-note">Les dépenses mensuelles et annuelles sont recopiées chaque mois, même si elles ne sont pas encore payées. Leur case de paiement recommence décochée.</p>
+        <p class="recurrence-note">Seules les dépenses de Logement & factures, Abonnements & télécom, Transports et Crédits sont recopiées le mois suivant. Les autres catégories restent dans leur mois. Chaque nouvelle échéance recommence non payée.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Opération</th><th>Catégorie</th><th>Fréquence</th><th>Validation</th><th class="amount-column">Impact mensuel</th><th><span class="visually-hidden">Action</span></th></tr></thead>
@@ -317,7 +317,8 @@
         "Courses & quotidien",
         "Abonnements & télécom",
         "Assurances & santé",
-        "Crédits & dettes",
+        "Crédits",
+        "Dettes",
         "Transports",
         "Loisirs & divers"
       ],
@@ -331,8 +332,15 @@
       { id: 3, type: "depense", categorie: "Courses & quotidien", libelle: "Courses alimentaires", montant: 350, frequence: "Mensuel" },
       { id: 4, type: "depense", categorie: "Abonnements & télécom", libelle: "Internet et téléphone", montant: 55, frequence: "Mensuel" },
       { id: 5, type: "depense", categorie: "Assurances & santé", libelle: "Assurances annuelles", montant: 720, frequence: "Annuel" },
-      { id: 6, type: "depense", categorie: "Crédits & dettes", libelle: "Remboursement de prêt", montant: 180, frequence: "Mensuel" }
+      { id: 6, type: "depense", categorie: "Crédits", libelle: "Remboursement de prêt", montant: 180, frequence: "Mensuel" }
     ];
+
+    const recurringExpenseCategories = new Set([
+      "Logement & factures",
+      "Abonnements & télécom",
+      "Transports",
+      "Crédits"
+    ]);
 
     const storageKey = "monBudgetBudgets";
     const legacyStorageKey = "monBudgetData";
@@ -440,23 +448,28 @@
     function normalizeOperationIds(entries) {
       const seen = new Set();
       return entries.map((operation, index) => {
+        const categorie = operation.categorie === "Crédits & dettes"
+          ? categorizeCreditOrDebt(operation.libelle)
+          : operation.categorie;
         let id = Number(operation.id);
         if (!Number.isFinite(id) || id <= 0 || seen.has(id)) {
           id = Date.now() + index + 1;
           while (seen.has(id)) id += 1;
         }
         seen.add(id);
-        const recurrenceId = operation.type === "depense" && operation.frequence !== "Ponctuel"
+        const normalizedOperation = { ...operation, categorie };
+        const recurrenceId = isRecurringExpense(normalizedOperation)
           ? Number.isFinite(Number(operation.recurrenceId)) && Number(operation.recurrenceId) > 0
             ? Number(operation.recurrenceId)
             : id
           : undefined;
         return {
           ...operation,
+          categorie,
           id,
           paid: operation.type === "depense" && operation.paid === true,
           savingsConfirmed: operation.type === "epargne" &&
-            operation.categorie === "Livret A" && operation.savingsConfirmed === true,
+            categorie === "Livret A" && operation.savingsConfirmed === true,
           ...(recurrenceId === undefined ? {} : { recurrenceId })
         };
       });
@@ -776,12 +789,18 @@
       ].join("|");
     }
 
+    function isRecurringExpense(operation) {
+      return operation.type === "depense" &&
+        operation.frequence !== "Ponctuel" &&
+        recurringExpenseCategories.has(operation.categorie);
+    }
+
     function ensureRecurringExpensesThrough(targetPeriod) {
       const sourcePeriods = Object.keys(budgets)
         .filter(period => period < targetPeriod)
         .sort()
         .filter(period => (budgets[period] || []).some(operation =>
-          operation.type === "depense" && operation.frequence !== "Ponctuel"
+          isRecurringExpense(operation)
         ));
       if (!sourcePeriods.length) return true;
 
@@ -796,7 +815,7 @@
         let periodChanged = false;
 
         previousOperations
-          .filter(operation => operation.type === "depense" && operation.frequence !== "Ponctuel")
+          .filter(isRecurringExpense)
           .forEach(operation => {
             if (operation.recurrenceStoppedFrom &&
               followingPeriod >= operation.recurrenceStoppedFrom) return;
@@ -1039,6 +1058,13 @@
       return "depense";
     }
 
+    function categorizeCreditOrDebt(label) {
+      const text = label.toLocaleLowerCase(appLocale);
+      if (/dett/.test(text)) return "Dettes";
+      if (/crédit|credit|prêt|pret|emprunt/.test(text)) return "Crédits";
+      return "Dettes";
+    }
+
     function inferCategory(type, category, label) {
       const text = `${category} ${label}`.toLowerCase();
       if (type === "retrait") return "Livret A";
@@ -1052,11 +1078,20 @@
         if (/secondaire|freelance|vente/.test(text)) return "Revenus secondaires";
         return "Autres revenus";
       }
+      if (type === "depense") {
+        if (category === "Crédits" || category === "Dettes") return category;
+        if (category === "Crédits & dettes") return categorizeCreditOrDebt(label);
+        if (/dett/.test(label.toLocaleLowerCase(appLocale))) return "Dettes";
+        if (/crédit|credit|prêt|pret|emprunt/.test(label.toLocaleLowerCase(appLocale))) {
+          return "Crédits";
+        }
+      }
       if (/loyer|logement|charge|facture|électricité|gaz|eau/.test(text)) return "Logement & factures";
       if (/course|alimentation|supermarché|restaurant/.test(text)) return "Courses & quotidien";
       if (/internet|téléphone|abonnement|mobile|stream/.test(text)) return "Abonnements & télécom";
       if (/assurance|santé|mutuelle|médecin|pharmacie/.test(text)) return "Assurances & santé";
-      if (/crédit|credit|prêt|pret|dette/.test(text)) return "Crédits & dettes";
+      if (/dett/.test(text)) return "Dettes";
+      if (/crédit|credit|prêt|pret|emprunt/.test(text)) return "Crédits";
       if (/transport|train|bus|essence|véhicule|voiture/.test(text)) return "Transports";
       return "Loisirs & divers";
     }
@@ -1470,7 +1505,7 @@
         [currentPeriod]: operations.map(operation => ({ ...operation }))
       };
 
-      if (removedOperation?.type === "depense" && removedOperation.frequence !== "Ponctuel") {
+      if (removedOperation && isRecurringExpense(removedOperation)) {
         const recurrenceId = removedOperation.recurrenceId || removedOperation.id;
         const previousPeriods = Object.keys(nextBudgets)
           .filter(period => period < currentPeriod)
@@ -1847,7 +1882,7 @@
         savingsConfirmed: type === "epargne" && inferredCategory === "Livret A" && wasEditing
           ? existingOperation?.savingsConfirmed === true
           : false,
-        ...(type === "depense" && frequency !== "Ponctuel"
+        ...(isRecurringExpense({ type, categorie: inferredCategory, frequence: frequency })
           ? { recurrenceId: existingOperation?.recurrenceId || operationId }
           : {})
       };
