@@ -36,10 +36,12 @@ button { color: inherit; }
 }
 
 .topbar {
-  height: 82px;
+  min-height: 82px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
   border-bottom: 1px solid rgba(233, 237, 244, .92);
   position: sticky;
   top: 0;
@@ -72,28 +74,36 @@ button { color: inherit; }
 }
 .brand-mark svg { width: 22px; height: 22px; }
 
-.topbar-right { display: flex; align-items: center; gap: 12px; }
+.topbar-right {
+  min-width: 0;
+  flex: 1 1 800px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .entry-toggle-icon { font-size: 18px; line-height: 1; }
 .period-picker { display: flex; align-items: center; gap: 7px; }
 .period-picker select,
 .currency-picker select {
-  min-height: 38px;
+  min-height: 34px;
   border: 1px solid #e8eaf1;
   border-radius: 999px;
   background: #fff;
   color: #555c72;
-  padding: 0 14px;
-  font-size: 12px;
+  padding: 0 10px;
+  font-size: 11px;
   font-weight: 600;
   transition: transform .15s ease, box-shadow .2s ease;
 }
 .period-picker select { text-transform: capitalize; }
-.currency-picker select { max-width: 170px; }
+.currency-picker select { max-width: 150px; }
 .period-picker select:active, .currency-picker select:active, #budget-form select:active, .filter-wrap select:active {
   transform: scale(.98);
 }
-#budget-month { min-width: 118px; }
-#budget-year { min-width: 82px; }
+#budget-month { min-width: 108px; }
+#budget-year { min-width: 70px; }
 .print-period { display: none; }
 
 .button {
@@ -111,6 +121,13 @@ button { color: inherit; }
   white-space: nowrap;
   transition: background .2s ease, box-shadow .2s ease, transform .2s ease;
 }
+.topbar-right > .button {
+  min-height: 36px;
+  gap: 6px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+.topbar-right > .button svg { width: 16px; height: 16px; }
 .button:hover { transform: translateY(-1px); }
 .button:active, .icon-button:active, .reset-button:active {
   transform: scale(.97);
@@ -446,7 +463,14 @@ body.editing-operation .form-actions { grid-template-columns: minmax(0, 1fr) aut
 
 .transactions-panel { padding: 22px 24px 6px; }
 .transactions-heading { margin-bottom: 17px; }
-.table-actions { display: flex; align-items: center; gap: 13px; }
+.table-actions {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .privacy-button {
   min-height: 37px;
   display: inline-flex;
@@ -502,8 +526,11 @@ body.editing-operation .form-actions { grid-template-columns: minmax(0, 1fr) aut
   color: var(--purple);
 }
 .operation-tab:active { transform: scale(.97); }
+.recurrence-note { margin: -5px 0 12px; color: var(--muted); font-size: 11px; }
 .filter-wrap { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .filter-wrap select { width: auto; min-width: 175px; min-height: 37px; padding: 0 30px 0 10px; }
+.table-actions .filter-wrap select { min-width: 125px; }
+.table-actions .filter-wrap[for="tri-operations"] select { min-width: 165px; }
 .reset-button { padding: 8px 0; border: 0; background: transparent; color: #98515d; cursor: pointer; font-size: 11px; font-weight: 700; white-space: nowrap; transition: color .2s ease, transform .15s ease; }
 .reset-button:hover { color: #d34f64; text-decoration: underline; }
 .table-wrap { width: 100%; overflow-x: auto; }
@@ -530,6 +557,26 @@ tbody tr:hover .operation-name { color: var(--purple); }
 .type-dot.epargne::before { background: #7772e8; }
 .type-dot.retrait::before { background: var(--green); }
 .frequency-pill { display: inline-block; padding: 5px 8px; border-radius: 7px; background: #f0f2ed; color: #59645d; font-size: 11px; }
+.payment-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #c44756;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.payment-control.is-paid { color: #21865f; }
+.payment-checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #d94b5d;
+  cursor: pointer;
+}
+.payment-checkbox:checked { accent-color: #21865f; }
+.payment-checkbox:focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
 .amount-column, .amount-cell { text-align: right; }
 .amount-cell { color: #dc6d7d; font-weight: 700; white-space: nowrap; }
 .amount-cell.amount-income { color: #279a70; }
@@ -663,6 +710,8 @@ footer span { padding: 0 4px; color: #c1c3ce; }
   body.dark-mode .operation-name { color: #edf0fa; }
   body.dark-mode .type-dot { color: #a0a7bb; }
   body.dark-mode .frequency-pill { background: #34394d; color: #c0c6d7; }
+  body.dark-mode .payment-control { color: #ff9aa8; }
+  body.dark-mode .payment-control.is-paid { color: #79d8b2; }
   body.dark-mode .privacy-button {
     border-color: #3a4057;
     background: #282d40;
@@ -686,6 +735,12 @@ footer span { padding: 0 4px; color: #c1c3ce; }
   body.dark-mode footer span { color: #626a80; }
 }
 
+  @media (min-width: 761px) and (max-width: 1300px) {
+    .topbar-right > .button { width: 36px; padding: 0; }
+    .topbar-right > .button .button-label { display: none; }
+    .theme-toggle-icon { font-size: 17px; }
+  }
+
 @media (max-width: 1200px) {
   .app-shell { width: min(1120px, calc(100% - 28px)); }
   .summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -694,8 +749,7 @@ footer span { padding: 0 4px; color: #c1c3ce; }
 
 @media (max-width: 1100px) {
   .topbar { height: auto; min-height: 82px; flex-wrap: wrap; gap: 12px; padding: 12px 0; }
-  .topbar-right { width: 100%; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
-  .period-picker { flex: 1 1 100%; }
+  .topbar-right { width: 100%; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
 }
 
 @media (max-width: 900px) {
@@ -789,9 +843,21 @@ footer span { padding: 0 4px; color: #c1c3ce; }
   td:nth-child(2) { grid-column: 1; grid-row: 2; overflow-wrap: anywhere; }
   td:nth-child(2)::before { content: "Catégorie : "; color: var(--muted); font-size: 11px; }
   td:nth-child(3) { grid-column: 1; grid-row: 3; }
-  td:nth-child(4) { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
-  td:nth-child(4)::before { display: block; margin-bottom: 4px; color: var(--muted); content: "Impact mensuel"; font-size: 10px; font-weight: 600; }
-  td:nth-child(5) { grid-column: 2; grid-row: 1; }
+  td:nth-child(3)::before,
+  td:nth-child(4)::before,
+  td:nth-child(5)::before {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+  }
+  td:nth-child(3)::before { content: "Fréquence"; }
+  td:nth-child(4)::before { content: "Paiement"; }
+  td:nth-child(5)::before { content: "Impact mensuel"; }
+  td:nth-child(4) { grid-column: 2; grid-row: 3; align-self: center; }
+  td:nth-child(5) { grid-column: 2; grid-row: 2; align-self: center; }
+  td:nth-child(6) { grid-column: 2; grid-row: 1; }
   .action-cell { width: auto; }
   .amount-cell { font-size: 12px; }
   .icon-button { width: 40px; height: 40px; font-size: 22px; }
