@@ -294,7 +294,7 @@
         <p class="recurrence-note">Les dépenses mensuelles et annuelles sont recopiées chaque mois, même si elles ne sont pas encore payées. Leur case de paiement recommence décochée.</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Opération</th><th>Catégorie</th><th>Fréquence</th><th>Paiement</th><th class="amount-column">Impact mensuel</th><th><span class="visually-hidden">Action</span></th></tr></thead>
+            <thead><tr><th>Opération</th><th>Catégorie</th><th>Fréquence</th><th>Validation</th><th class="amount-column">Impact mensuel</th><th><span class="visually-hidden">Action</span></th></tr></thead>
             <tbody id="liste-operations"></tbody>
           </table>
           <div id="empty-state" class="empty-state" hidden>
@@ -455,6 +455,8 @@
           ...operation,
           id,
           paid: operation.type === "depense" && operation.paid === true,
+          savingsConfirmed: operation.type === "epargne" &&
+            operation.categorie === "Livret A" && operation.savingsConfirmed === true,
           ...(recurrenceId === undefined ? {} : { recurrenceId })
         };
       });
@@ -475,6 +477,7 @@
         typeof operation.libelle === "string" && operation.libelle.trim().length > 0 &&
         typeof operation.categorie === "string" &&
         (operation.paid === undefined || typeof operation.paid === "boolean") &&
+        (operation.savingsConfirmed === undefined || typeof operation.savingsConfirmed === "boolean") &&
         (operation.recurrenceId === undefined ||
           (Number.isFinite(Number(operation.recurrenceId)) && Number(operation.recurrenceId) > 0)) &&
         (operation.recurrenceStoppedFrom === undefined ||
@@ -889,6 +892,11 @@
         : `#,##0.${"0".repeat(fractionDigits)}`;
       const operationRows = operations.map(operation => {
         const signedAmount = operation.type === "retrait" ? -1 : 1;
+        const validationStatus = operation.type === "depense"
+          ? operation.paid ? "Payée" : "À payer"
+          : operation.type === "epargne" && operation.categorie === "Livret A"
+            ? operation.savingsConfirmed ? "Épargné" : "À épargner"
+            : "—";
         return `
         <tr>
           <td>${typeLabels[operation.type]}</td>
@@ -897,7 +905,7 @@
           <td class="amount">${formatSpreadsheetAmount(signedAmount * Number(operation.montant))}</td>
           <td>${operation.frequence}</td>
           <td class="amount">${formatSpreadsheetAmount(signedAmount * monthlyAmount(operation))}</td>
-          <td>${operation.type === "depense" ? (operation.paid ? "Payée" : "À payer") : "—"}</td>
+          <td>${validationStatus}</td>
         </tr>`;
       }).join("");
       const spreadsheet = `<!DOCTYPE html>
@@ -944,7 +952,7 @@
             <tr><td class="section" colspan="7">Détail des opérations</td></tr>
             <tr>
               <th>Type</th><th>Catégorie</th><th>Libellé</th>
-              <th>Montant (${currencyCode})</th><th>Fréquence</th><th>Impact mensuel (${currencyCode})</th><th>Paiement</th>
+              <th>Montant (${currencyCode})</th><th>Fréquence</th><th>Impact mensuel (${currencyCode})</th><th>Validation</th>
             </tr>
             <tbody>${operationRows}</tbody>
           </table>
@@ -1387,21 +1395,40 @@
           ? `•••• ${currencyCode}`
           : `${operation.type === "revenu" ? "+" : "−"} ${currencyFormatter.format(monthlyAmount(operation))}`;
         const paymentCell = document.createElement("td");
-        if (operation.type === "depense") {
-          const paymentLabel = document.createElement("label");
-          paymentLabel.className = `payment-control${operation.paid ? " is-paid" : ""}`;
-          const paymentCheckbox = document.createElement("input");
-          paymentCheckbox.className = "payment-checkbox";
-          paymentCheckbox.type = "checkbox";
-          paymentCheckbox.checked = operation.paid === true;
-          paymentCheckbox.setAttribute("aria-label", operation.paid
-            ? "Dépense payée, décocher pour annuler"
-            : "Dépense non payée, cocher pour valider");
-          paymentCheckbox.addEventListener("change", () => toggleOperationPaid(operation.id));
-          const paymentText = document.createElement("span");
-          paymentText.textContent = operation.paid ? "Payée" : "À payer";
-          paymentLabel.append(paymentCheckbox, paymentText);
-          paymentCell.append(paymentLabel);
+        const isLivretASaving = operation.type === "epargne" && operation.categorie === "Livret A";
+        if (operation.type === "depense" || isLivretASaving) {
+          const isConfirmed = isLivretASaving
+            ? operation.savingsConfirmed === true
+            : operation.paid === true;
+          const statusLabel = document.createElement("label");
+          statusLabel.className = `operation-status-control${isConfirmed ? " is-confirmed" : ""}`;
+          const statusCheckbox = document.createElement("input");
+          statusCheckbox.className = "operation-status-checkbox";
+          statusCheckbox.type = "checkbox";
+          statusCheckbox.checked = isConfirmed;
+          statusCheckbox.disabled = isConfirmed;
+          statusCheckbox.setAttribute("aria-label", isLivretASaving
+            ? isConfirmed
+              ? "Épargne Livret A confirmée, validation verrouillée"
+              : "Épargne Livret A non confirmée, cocher une fois pour valider"
+            : isConfirmed
+              ? "Dépense payée, validation verrouillée"
+              : "Dépense non payée, cocher une fois pour valider");
+          statusCheckbox.title = isConfirmed
+            ? "Validation déjà confirmée, modification impossible"
+            : isLivretASaving
+              ? "Cocher une fois pour confirmer le versement sur le Livret A"
+              : "Cocher une fois pour valider le paiement";
+          statusCheckbox.addEventListener("change", () => {
+            if (isLivretASaving) markLivretASaved(operation.id);
+            else markOperationPaid(operation.id);
+          });
+          const statusText = document.createElement("span");
+          statusText.textContent = isLivretASaving
+            ? isConfirmed ? "Épargné" : "À épargner"
+            : isConfirmed ? "Payée" : "À payer";
+          statusLabel.append(statusCheckbox, statusText);
+          paymentCell.append(statusLabel);
         } else {
           paymentCell.textContent = "—";
         }
@@ -1478,21 +1505,42 @@
       }
     }
 
-    function toggleOperationPaid(id) {
+    function markOperationPaid(id) {
+      const currentOperation = operations.find(operation => operation.id === id);
+      if (!currentOperation || currentOperation.type !== "depense" || currentOperation.paid) return;
+
       const previousOperations = operations;
       operations = operations.map(operation =>
-        operation.id === id && operation.type === "depense"
-          ? { ...operation, paid: !operation.paid }
+        operation.id === id
+          ? { ...operation, paid: true }
           : operation
       );
       if (saveOperations()) {
         render();
-        const operation = operations.find(item => item.id === id);
-        showToast(operation.paid
-          ? "Paiement de la dépense validé."
-          : "Dépense remise au statut « à payer ».");
+        showToast("Paiement validé. Le statut est maintenant verrouillé.");
       } else {
         operations = previousOperations;
+        renderTable();
+      }
+    }
+
+    function markLivretASaved(id) {
+      const currentOperation = operations.find(operation => operation.id === id);
+      if (!currentOperation || currentOperation.type !== "epargne" ||
+        currentOperation.categorie !== "Livret A" || currentOperation.savingsConfirmed) return;
+
+      const previousOperations = operations;
+      operations = operations.map(operation =>
+        operation.id === id
+          ? { ...operation, savingsConfirmed: true }
+          : operation
+      );
+      if (saveOperations()) {
+        render();
+        showToast("Versement sur le Livret A confirmé. Le statut est maintenant verrouillé.");
+      } else {
+        operations = previousOperations;
+        renderTable();
       }
     }
 
@@ -1795,6 +1843,9 @@
         frequence: frequency,
         paid: type === "depense" && wasEditing
           ? existingOperation?.paid === true
+          : false,
+        savingsConfirmed: type === "epargne" && inferredCategory === "Livret A" && wasEditing
+          ? existingOperation?.savingsConfirmed === true
           : false,
         ...(type === "depense" && frequency !== "Ponctuel"
           ? { recurrenceId: existingOperation?.recurrenceId || operationId }
