@@ -11,6 +11,12 @@
   --green: #2da97b;
   --red: #df7181;
   --shadow: 0 12px 38px rgba(37, 46, 86, 0.075);
+  --border: #dde2ec;
+  --border-strong: #ccd3e0;
+  --radius-sm: 9px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
 }
 
 * { box-sizing: border-box; }
@@ -130,8 +136,8 @@ button { color: inherit; }
 .period-picker select,
 .currency-picker select {
   min-height: 34px;
-  border: 1px solid #e8eaf1;
-  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-pill);
   background: #fff;
   color: #555c72;
   padding: 0 10px;
@@ -168,8 +174,8 @@ button { color: inherit; }
   justify-content: center;
   gap: 8px;
   padding: 0 15px;
-  border: 0;
-  border-radius: 999px;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;
@@ -198,7 +204,11 @@ button { color: inherit; }
   outline: 3px solid rgba(98, 94, 232, .25);
   outline-offset: 2px;
 }
-.button-quiet { background: white; box-shadow: 0 2px 8px rgba(33, 42, 75, .06); }
+.button-quiet {
+  border-color: var(--border);
+  background: white;
+  box-shadow: 0 2px 8px rgba(33, 42, 75, .06);
+}
 .button-quiet:hover {
   background: #f9f9ff;
   box-shadow: 0 7px 18px rgba(33, 42, 75, .09);
@@ -294,8 +304,8 @@ h1 span { color: var(--purple); }
 }
 .summary-card, .panel {
   background: var(--surface);
-  border: 1px solid rgba(230, 233, 242, .88);
-  border-radius: 18px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }
 .summary-card {
@@ -424,8 +434,8 @@ h1 span { color: var(--purple); }
 .goal-input-wrap select {
   width: 100%;
   min-height: 42px;
-  border: 1px solid #e8eaf1;
-  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
   background: #fff;
   color: var(--ink);
   padding: 0 11px;
@@ -481,8 +491,8 @@ h2 { margin-bottom: 0; font-size: 17px; font-weight: 800; letter-spacing: -.45px
 #budget-form input, #budget-form select, .filter-wrap select {
   width: 100%;
   min-height: 42px;
-  border: 1px solid #e8eaf1;
-  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
   background: #fff;
   color: var(--ink);
   padding: 0 11px;
@@ -565,8 +575,8 @@ body.editing-operation .form-actions { grid-template-columns: minmax(0, 1fr) aut
   align-items: center;
   gap: 7px;
   padding: 0 10px;
-  border: 1px solid #e8eaf1;
-  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
   background: #fff;
   color: var(--muted);
   cursor: pointer;
@@ -626,7 +636,7 @@ table { width: 100%; border-collapse: collapse; text-align: left; }
 thead { color: #9a9fb0; }
 th {
   padding: 12px 10px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1.5px solid var(--border-strong);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: .8px;
@@ -645,6 +655,11 @@ tbody tr:hover .operation-name { color: var(--purple); }
 .type-dot.epargne::before { background: #7772e8; }
 .type-dot.retrait::before { background: var(--green); }
 .frequency-pill { display: inline-block; padding: 5px 8px; border-radius: 7px; background: #f0f2ed; color: #59645d; font-size: 11px; }
+.frequency-pill,
+.savings-rate,
+.operation-status-control {
+  border: 1px solid transparent;
+}
 .operation-status-control {
   display: inline-flex;
   align-items: center;
@@ -730,6 +745,8 @@ footer span { padding: 0 4px; color: #c1c3ce; }
     --green: #63c99e;
     --red: #ef8493;
     --shadow: 0 14px 42px rgba(0, 0, 0, .32);
+    --border: #3a4057;
+    --border-strong: #4a5068;
   }
   body.dark-mode {
     background:
@@ -760,7 +777,7 @@ footer span { padding: 0 4px; color: #c1c3ce; }
   body.dark-mode .button-quiet {
     background: #252a3d;
     color: var(--ink);
-    border: 1px solid #343a50;
+    border: 1.5px solid var(--border);
     box-shadow: 0 4px 12px rgba(0, 0, 0, .22);
   }
   body.dark-mode .button-quiet:hover {
@@ -783,7 +800,7 @@ footer span { padding: 0 4px; color: #c1c3ce; }
   body.dark-mode .currency-picker select { color: #d3d7e5; }
   body.dark-mode .summary-card,
   body.dark-mode .panel {
-    border-color: #343b51;
+    border: 1.5px solid var(--border);
     background: var(--surface);
     box-shadow: var(--shadow);
   }
@@ -822,6 +839,9 @@ footer span { padding: 0 4px; color: #c1c3ce; }
   body.dark-mode .breakdown-share { color: #a0a7bb; }
   body.dark-mode .progress-track,
   body.dark-mode .goal-progress-track { background: #34394d; }
+  body.dark-mode .frequency-pill {
+    border-color: #41485e;
+  }
   body.dark-mode .reset-button { color: #e28b99; }
   body.dark-mode .reset-button:hover { color: #ff9aa8; }
   body.dark-mode thead { color: #aab1c5; }
