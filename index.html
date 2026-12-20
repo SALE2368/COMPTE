@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f3f5ef">
-  <meta name="description" content="Un tableau de bord simple et élégant pour suivre votre budget mensuel.">
-  <title>Mon Budget — Tableau de bord financier</title>
+  <meta name="description" content="Un tableau de bord simple et élégant pour suivre vos activités mensuelles.">
+  <title>MES ACTIVITÉS — Tableau de bord</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
@@ -14,13 +14,17 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="Mon Budget, accueil">
+      <a class="brand" href="#" aria-label="Mes activités, accueil">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9.25" stroke="currentColor" stroke-width="1.7"/><path d="M15.1 8.5c-.6-.9-1.6-1.4-3.1-1.4-1.7 0-2.8.8-2.8 1.9 0 3 5.9 1.2 5.9 4.4 0 1.3-1.3 2.4-3.2 2.4-1.4 0-2.6-.6-3.3-1.5M12 5.4v13.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
-        <span>mon<span class="brand-accent">budget</span></span>
+        <span>mes<span class="brand-accent">activités</span></span>
       </a>
       <div class="topbar-right">
+        <time class="live-clock" id="live-clock" aria-live="polite">
+          <span class="live-clock-time" id="live-clock-time">00:00</span>
+          <span class="live-clock-date" id="live-clock-date">Chargement…</span>
+        </time>
         <div class="period-picker" aria-label="Période du budget">
           <label class="visually-hidden" for="budget-month">Mois du budget</label>
           <select id="budget-month"></select>
@@ -60,8 +64,8 @@
       <section class="welcome-row">
         <div>
           <p class="eyebrow">VOTRE ESPACE FINANCIER</p>
-          <h1>Bonjour, gérez votre budget <span>sereinement.</span></h1>
-          <p class="welcome-copy">Chaque mois a son propre budget. Vos opérations sont enregistrées automatiquement pour le mois sélectionné.</p>
+          <h1>Bonjour, gérez vos activités <span>sereinement.</span></h1>
+          <p class="welcome-copy">Chaque mois a sa propre vue. Vos opérations sont enregistrées automatiquement pour le mois sélectionné.</p>
           <div class="welcome-status" aria-live="polite">
             <span class="status-pulse" aria-hidden="true"></span>
             <span id="welcome-period-status">Budget du mois</span>
@@ -127,7 +131,10 @@
         <article class="summary-card savings-card">
           <div class="summary-top"><span class="summary-icon savings-icon" aria-hidden="true">¤</span><span class="summary-label">Épargne du mois</span></div>
           <p class="summary-value" id="kpi-epargne">0</p>
-          <p class="summary-note"><span id="kpi-epargne-taux">0 %</span> des revenus épargnés</p>
+          <p class="summary-note savings-note">
+            <span class="savings-rate" id="kpi-epargne-taux">0 %</span>
+            <span>des revenus épargnés</span>
+          </p>
         </article>
         <article class="summary-card livret-card">
           <div class="summary-top"><span class="summary-icon livret-icon" aria-hidden="true">A</span><span class="summary-label">Total Livret A</span></div>
@@ -307,7 +314,7 @@
       <p class="privacy-note"><span aria-hidden="true">🔒</span> Vos données sont enregistrées localement sur cet appareil.</p>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </main>
-    <footer>Mon Budget <span>·</span> Prenez soin de vos finances, à votre rythme.</footer>
+    <footer>Mes activités <span>·</span> Organisez vos opérations, à votre rythme.</footer>
   </div>
 
   <script>
@@ -413,6 +420,7 @@
     let editingOperationId = null;
     let toastTimer;
     let selectedPeriod = { month: new Date().getMonth(), year: new Date().getFullYear() };
+    let lastAutomaticPeriodKey = currentPeriodKey();
 
     function currentPeriodKey() {
       return `${selectedPeriod.year}-${String(selectedPeriod.month + 1).padStart(2, "0")}`;
@@ -735,7 +743,27 @@
       const label = selectedPeriodLabel();
       document.getElementById("print-period").textContent = `Budget prévisionnel — ${label}`;
       document.getElementById("welcome-period-status").textContent = `Budget actif · ${label}`;
-      document.title = `Mon Budget — ${label}`;
+      document.title = `MES ACTIVITÉS — ${label}`;
+    }
+
+    function synchronizeAutomaticPeriod(now = new Date()) {
+      const nextMonth = now.getMonth();
+      const nextYear = now.getFullYear();
+      const nextPeriodKey = `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}`;
+
+      if (nextPeriodKey === lastAutomaticPeriodKey) return;
+      lastAutomaticPeriodKey = nextPeriodKey;
+      selectedPeriod = { month: nextMonth, year: nextYear };
+      renderPeriodPicker();
+
+      if (!budgets || typeof budgets !== "object") return;
+      ensureRecurringExpensesThrough(currentPeriodKey());
+      operations = (budgets[currentPeriodKey()] || []).map(operation =>
+        ({ ...operation }));
+      populateCategories();
+      populateFilters();
+      render();
+      showToast(`Période automatique activée : ${selectedPeriodLabel()}.`);
     }
 
     function animateCurrency(element, value) {
@@ -954,8 +982,8 @@
         </head>
         <body>
           <table class="report">
-            <tr><td class="title" colspan="7">Mon Budget</td></tr>
-            <tr><td class="period" colspan="7">Budget du mois — ${escapeHtml(selectedPeriodLabel())}</td></tr>
+            <tr><td class="title" colspan="7">MES ACTIVITÉS</td></tr>
+            <tr><td class="period" colspan="7">Activités du mois — ${escapeHtml(selectedPeriodLabel())}</td></tr>
             <tr><td colspan="7">&nbsp;</td></tr>
             <tr>
               <td class="summary-label">Revenus</td><td class="summary-value income amount">${formatSpreadsheetAmount(income)}</td>
@@ -980,7 +1008,7 @@
       downloadFile(
         `\uFEFF${spreadsheet}`,
         "application/vnd.ms-excel;charset=utf-8",
-        `mon-budget-${currentPeriodKey()}.xls`,
+        `mes-activites-${currentPeriodKey()}.xls`,
         `Export Excel créé pour ${selectedPeriodLabel()}.`
       );
     }
@@ -1632,6 +1660,33 @@
       setFormEditing(false);
       if (document.body.classList.contains("entry-mode")) setEntryMode(false);
     }
+
+    const liveClockTimeFormatter = new Intl.DateTimeFormat(appLocale, {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+    const liveClockDateFormatter = new Intl.DateTimeFormat(appLocale, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric"
+    });
+
+    function updateLiveClock() {
+      const now = new Date();
+      document.getElementById("live-clock").dateTime = now.toISOString();
+      document.getElementById("live-clock-time").textContent =
+        liveClockTimeFormatter.format(now);
+      document.getElementById("live-clock-date").textContent =
+        liveClockDateFormatter.format(now);
+      synchronizeAutomaticPeriod(now);
+    }
+
+    updateLiveClock();
+    setInterval(updateLiveClock, 30000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") updateLiveClock();
+    });
 
     setTheme(loadThemePreference());
     try {
