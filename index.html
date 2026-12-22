@@ -12,6 +12,7 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
+  <div class="scroll-progress" id="scroll-progress" aria-hidden="true"><span></span></div>
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="Mes activités, accueil">
@@ -218,6 +219,16 @@
             <div id="libelle-field">
               <label for="libelle">Libellé</label>
               <input id="libelle" type="text" maxlength="80" placeholder="Ex. Loyer, salaire..." required>
+              <select id="courses-loisirs-libelle" aria-label="Choisir Courses ou Loisirs" hidden>
+                <option value="Courses" selected>Courses</option>
+                <option value="Loisirs">Loisirs</option>
+              </select>
+              <select id="retrait-libelle" aria-label="Motif du retrait Livret A" hidden>
+                <option value="Transport">Transport</option>
+                <option value="Achat">Achat</option>
+                <option value="Urgence">Urgence</option>
+                <option value="Course" selected>Course</option>
+              </select>
             </div>
 
             <div class="form-pair">
@@ -298,7 +309,7 @@
           <button class="operation-tab" id="tab-depense" type="button" role="tab" aria-selected="false" data-operation-tab="depense">Dépenses <span id="count-depense">0</span></button>
           <button class="operation-tab" id="tab-epargne" type="button" role="tab" aria-selected="false" data-operation-tab="epargne">Épargne <span id="count-epargne">0</span></button>
         </div>
-        <p class="recurrence-note">Seules les dépenses de Logement & factures, Abonnements & télécom, Transports et Crédits sont recopiées le mois suivant. Les autres catégories restent dans leur mois. Chaque nouvelle échéance recommence non payée.</p>
+        <p class="recurrence-note">Seules les dépenses de Logement & factures, Abonnement et Transports sont recopiées le mois suivant. Les autres catégories restent dans leur mois. Chaque nouvelle échéance recommence non payée.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Opération</th><th>Catégorie</th><th>Fréquence</th><th>Validation</th><th class="amount-column">Impact mensuel</th><th><span class="visually-hidden">Action</span></th></tr></thead>
@@ -321,13 +332,11 @@
     const categoriesConfig = {
       depense: [
         "Logement & factures",
-        "Courses & quotidien",
-        "Abonnements & télécom",
+        "Abonnement",
         "Assurances & santé",
-        "Crédits",
         "Dettes",
         "Transports",
-        "Loisirs & divers"
+        "Courses & loisirs"
       ],
       revenu: ["Salaire", "Revenus secondaires", "Aides & allocations", "Autres revenus"],
       epargne: ["Livret A", "Tontine"]
@@ -336,17 +345,16 @@
     const sampleOperations = [
       { id: 1, type: "revenu", categorie: "Salaire", libelle: "Salaire net", montant: 2400, frequence: "Mensuel" },
       { id: 2, type: "depense", categorie: "Logement & factures", libelle: "Loyer et charges", montant: 850, frequence: "Mensuel" },
-      { id: 3, type: "depense", categorie: "Courses & quotidien", libelle: "Courses alimentaires", montant: 350, frequence: "Mensuel" },
-      { id: 4, type: "depense", categorie: "Abonnements & télécom", libelle: "Internet et téléphone", montant: 55, frequence: "Mensuel" },
+      { id: 3, type: "depense", categorie: "Courses & loisirs", libelle: "Courses", montant: 350, frequence: "Mensuel" },
+      { id: 4, type: "depense", categorie: "Abonnement", libelle: "Internet et téléphone", montant: 55, frequence: "Mensuel" },
       { id: 5, type: "depense", categorie: "Assurances & santé", libelle: "Assurances annuelles", montant: 720, frequence: "Annuel" },
-      { id: 6, type: "depense", categorie: "Crédits", libelle: "Remboursement de prêt", montant: 180, frequence: "Mensuel" }
+      { id: 6, type: "depense", categorie: "Dettes", libelle: "Remboursement de prêt", montant: 180, frequence: "Mensuel" }
     ];
 
     const recurringExpenseCategories = new Set([
       "Logement & factures",
-      "Abonnements & télécom",
+      "Abonnement",
       "Transports",
-      "Crédits"
     ]);
 
     const storageKey = "monBudgetBudgets";
@@ -456,9 +464,16 @@
     function normalizeOperationIds(entries) {
       const seen = new Set();
       return entries.map((operation, index) => {
-        const categorie = operation.categorie === "Crédits & dettes"
+        let categorie = operation.categorie === "Crédits & dettes"
           ? categorizeCreditOrDebt(operation.libelle)
-          : operation.categorie;
+          : operation.categorie === "Abonnements & télécom"
+            ? "Abonnement"
+            : operation.categorie === "Courses & quotidien"
+              ? "Courses & loisirs"
+              : operation.categorie === "Loisirs & divers"
+              ? "Courses & loisirs"
+              : operation.categorie;
+        if (categorie === "Crédits") categorie = "Dettes";
         let id = Number(operation.id);
         if (!Number.isFinite(id) || id <= 0 || seen.has(id)) {
           id = Date.now() + index + 1;
@@ -522,6 +537,24 @@
       if (operation.frequence === "Annuel") return amount / 12;
       if (operation.frequence === "Ponctuel") return amount;
       return amount;
+    }
+
+    const validationExpenseCategories = new Set([
+      "Logement & factures",
+      "Abonnement",
+      "Courses & loisirs",
+      "Assurances & santé"
+    ]);
+
+    function isExpenseIncludedInBalance(operation) {
+      return operation.type === "depense" &&
+        (!validationExpenseCategories.has(operation.categorie) || operation.paid === true);
+    }
+
+    function effectiveExpenseTotal(entries, amountForOperation = monthlyAmount) {
+      return entries
+        .filter(isExpenseIncludedInBalance)
+        .reduce((total, operation) => total + amountForOperation(operation), 0);
     }
 
     function totalLivretA(entries, amountForOperation = monthlyAmount) {
@@ -823,6 +856,47 @@
         recurringExpenseCategories.has(operation.categorie);
     }
 
+    function syncRecurringExpenseFrom(period, operation) {
+      if (!isRecurringExpense(operation)) return false;
+
+      const recurrenceId = operation.recurrenceId || operation.id;
+      const nextBudgets = { ...budgets };
+      let changed = false;
+
+      Object.keys(nextBudgets)
+        .filter(periodKey => periodKey >= period)
+        .forEach(periodKey => {
+          let periodChanged = false;
+          nextBudgets[periodKey] = (nextBudgets[periodKey] || []).map(candidate => {
+            if ((candidate.recurrenceId || candidate.id) !== recurrenceId) return candidate;
+            const synced = {
+              ...candidate,
+              categorie: operation.categorie,
+              libelle: operation.libelle,
+              montant: operation.montant,
+              frequence: operation.frequence
+            };
+            if (
+              candidate.categorie !== synced.categorie ||
+              candidate.libelle !== synced.libelle ||
+              Number(candidate.montant) !== Number(synced.montant) ||
+              candidate.frequence !== synced.frequence
+            ) {
+              periodChanged = true;
+              return synced;
+            }
+            return candidate;
+          });
+          if (periodChanged) changed = true;
+        });
+
+      if (changed) {
+        if (!saveBudgets(nextBudgets)) return false;
+        operations = (budgets[currentPeriodKey()] || []).map(entry => ({ ...entry }));
+      }
+      return true;
+    }
+
     function ensureRecurringExpensesThrough(targetPeriod) {
       const sourcePeriods = Object.keys(budgets)
         .filter(period => period < targetPeriod)
@@ -855,6 +929,22 @@
             );
             if (matchingOperation) {
               matchedIds.add(matchingOperation.id);
+              if (matchingOperation.categorie !== operation.categorie) {
+                matchingOperation.categorie = operation.categorie;
+                periodChanged = true;
+              }
+              if (matchingOperation.libelle !== operation.libelle) {
+                matchingOperation.libelle = operation.libelle;
+                periodChanged = true;
+              }
+              if (Number(matchingOperation.montant) !== Number(operation.montant)) {
+                matchingOperation.montant = operation.montant;
+                periodChanged = true;
+              }
+              if (matchingOperation.frequence !== operation.frequence) {
+                matchingOperation.frequence = operation.frequence;
+                periodChanged = true;
+              }
               if (matchingOperation.recurrenceId !== recurrenceId) {
                 matchingOperation.recurrenceId = recurrenceId;
                 periodChanged = true;
@@ -923,9 +1013,7 @@
       const income = operations
         .filter(operation => operation.type === "revenu")
         .reduce((sum, operation) => sum + monthlyAmount(operation), 0);
-      const expenses = operations
-        .filter(operation => operation.type === "depense")
-        .reduce((sum, operation) => sum + monthlyAmount(operation), 0);
+      const expenses = effectiveExpenseTotal(operations);
       const savings = totalSavings(operations);
       const livretA = totalLivretA(
         Object.values(budgets).flat(),
@@ -1089,7 +1177,7 @@
     function categorizeCreditOrDebt(label) {
       const text = label.toLocaleLowerCase(appLocale);
       if (/dett/.test(text)) return "Dettes";
-      if (/crédit|credit|prêt|pret|emprunt/.test(text)) return "Crédits";
+      if (/crédit|credit|prêt|pret|emprunt/.test(text)) return "Dettes";
       return "Dettes";
     }
 
@@ -1107,21 +1195,22 @@
         return "Autres revenus";
       }
       if (type === "depense") {
-        if (category === "Crédits" || category === "Dettes") return category;
+        if (category === "Crédits") return "Dettes";
+        if (category === "Dettes") return "Dettes";
         if (category === "Crédits & dettes") return categorizeCreditOrDebt(label);
         if (/dett/.test(label.toLocaleLowerCase(appLocale))) return "Dettes";
         if (/crédit|credit|prêt|pret|emprunt/.test(label.toLocaleLowerCase(appLocale))) {
-          return "Crédits";
+          return "Dettes";
         }
       }
       if (/loyer|logement|charge|facture|électricité|gaz|eau/.test(text)) return "Logement & factures";
-      if (/course|alimentation|supermarché|restaurant/.test(text)) return "Courses & quotidien";
-      if (/internet|téléphone|abonnement|mobile|stream/.test(text)) return "Abonnements & télécom";
+      if (/course|alimentation|supermarché|restaurant/.test(text)) return "Courses & loisirs";
+      if (/internet|téléphone|abonnement|mobile|stream/.test(text)) return "Abonnement";
       if (/assurance|santé|mutuelle|médecin|pharmacie/.test(text)) return "Assurances & santé";
       if (/dett/.test(text)) return "Dettes";
-      if (/crédit|credit|prêt|pret|emprunt/.test(text)) return "Crédits";
+      if (/crédit|credit|prêt|pret|emprunt/.test(text)) return "Dettes";
       if (/transport|train|bus|essence|véhicule|voiture/.test(text)) return "Transports";
-      return "Loisirs & divers";
+      return "Courses & loisirs";
     }
 
     function normalizeImportedOperation(raw, columnMap) {
@@ -1199,9 +1288,25 @@
       const categorySelect = document.getElementById("categorie");
       const labelField = document.getElementById("libelle-field");
       const labelInput = document.getElementById("libelle");
+      const retraitLabelSelect = document.getElementById("retrait-libelle");
+      const coursesLoisirsLabelSelect = document.getElementById("courses-loisirs-libelle");
       const hasCustomLabel = type === "depense" || type === "retrait";
       labelField.hidden = !hasCustomLabel;
-      labelInput.required = hasCustomLabel;
+      labelInput.required = type === "depense";
+      labelInput.hidden = type === "retrait";
+      retraitLabelSelect.hidden = type !== "retrait";
+      retraitLabelSelect.required = type === "retrait";
+      const isCoursesOrLeisure = type === "depense" &&
+        categorySelect.value === "Courses & loisirs";
+      labelInput.hidden = type === "retrait" || isCoursesOrLeisure;
+      if (type === "depense") {
+        labelInput.required = !isCoursesOrLeisure;
+        coursesLoisirsLabelSelect.hidden = !isCoursesOrLeisure;
+        coursesLoisirsLabelSelect.required = isCoursesOrLeisure;
+      } else {
+        coursesLoisirsLabelSelect.hidden = true;
+        coursesLoisirsLabelSelect.required = false;
+      }
       labelInput.placeholder = type === "retrait" ? "Ex. Retrait espèces..." : "Ex. Loyer, salaire...";
       document.getElementById("categorie-label").textContent =
         type === "epargne" ? "Type de compte d’épargne" :
@@ -1232,7 +1337,7 @@
 
     function renderSummary() {
       const income = operations.filter(item => item.type === "revenu").reduce((sum, item) => sum + monthlyAmount(item), 0);
-      const expenses = operations.filter(item => item.type === "depense").reduce((sum, item) => sum + monthlyAmount(item), 0);
+      const expenses = effectiveExpenseTotal(operations);
       const savings = totalSavings(operations);
       const livretATotal = totalLivretA(
         Object.values(budgets).flat(),
@@ -1300,7 +1405,7 @@
       const container = document.getElementById("expense-breakdown");
       container.replaceChildren();
       const totals = new Map();
-      operations.filter(item => item.type === "depense").forEach(item => {
+      operations.filter(isExpenseIncludedInBalance).forEach(item => {
         totals.set(item.categorie, (totals.get(item.categorie) || 0) + monthlyAmount(item));
       });
       const entries = [...totals.entries()].sort((a, b) => b[1] - a[1]);
@@ -1360,9 +1465,10 @@
         const income = yearOperations
           .filter(operation => operation.type === "revenu")
           .reduce((total, operation) => total + Number(operation.montant), 0);
-        const expenses = yearOperations
-          .filter(operation => operation.type === "depense")
-          .reduce((total, operation) => total + Number(operation.montant), 0);
+        const expenses = effectiveExpenseTotal(
+          yearOperations,
+          operation => Number(operation.montant)
+        );
         const savings = totalSavings(yearOperations, operation => Number(operation.montant));
         const balance = income - expenses - savings;
         const row = document.createElement("tr");
@@ -1427,8 +1533,10 @@
         operations.filter(operation => ["epargne", "retrait"].includes(operation.type)).length;
       tbody.replaceChildren();
       emptyState.hidden = filtered.length !== 0;
-      filtered.forEach(operation => {
+      filtered.forEach((operation, index) => {
         const row = document.createElement("tr");
+        row.className = "operation-row";
+        row.style.animationDelay = `${Math.min(index * 35, 210)}ms`;
         const nameCell = document.createElement("td");
         const operationName = document.createElement("div");
         operationName.className = "operation-name";
@@ -1647,7 +1755,22 @@
       document.getElementById("type").value = operation.type;
       populateCategories();
       document.getElementById("categorie").value = operation.categorie;
-      document.getElementById("libelle").value = operation.libelle;
+      if (operation.type === "retrait") {
+        const retraitLabelSelect = document.getElementById("retrait-libelle");
+        const retraitLabels = ["Transport", "Achat", "Urgence", "Course"];
+        retraitLabelSelect.value = retraitLabels.includes(operation.libelle)
+          ? operation.libelle
+          : "Course";
+        document.getElementById("libelle").value = "";
+      } else if (operation.categorie === "Courses & loisirs") {
+        const choiceSelect = document.getElementById("courses-loisirs-libelle");
+        choiceSelect.value = ["Courses", "Loisirs"].includes(operation.libelle)
+          ? operation.libelle
+          : "Courses";
+        document.getElementById("libelle").value = "";
+      } else {
+        document.getElementById("libelle").value = operation.libelle;
+      }
       document.getElementById("montant").value = String(operation.montant);
       document.getElementById("frequence").value = operation.frequence;
       setFormEditing(true);
@@ -1714,6 +1837,64 @@
       renderTable();
     }
     setOperationPrivacy(operationPrivacy);
+    document.querySelectorAll(
+      ".livret-goal-panel, .annual-report-panel, .breakdown-panel, .transactions-panel"
+    ).forEach(panel => panel.classList.add("dynamic-reveal"));
+    if ("IntersectionObserver" in window) {
+      const revealObserver = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      }, { threshold: .12 });
+      document.querySelectorAll(".dynamic-reveal").forEach(panel => revealObserver.observe(panel));
+    } else {
+      document.querySelectorAll(".dynamic-reveal").forEach(panel => panel.classList.add("is-visible"));
+    }
+
+    const scrollProgress = document.querySelector("#scroll-progress span");
+    const updateScrollProgress = () => {
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = scrollable > 0 ? window.scrollY / scrollable * 100 : 0;
+      scrollProgress.style.width = `${Math.min(100, Math.max(0, progress))}%`;
+    };
+    window.addEventListener("scroll", updateScrollProgress, { passive: true });
+    updateScrollProgress();
+
+    document.querySelectorAll("button").forEach(button => {
+      button.addEventListener("pointerdown", event => {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const bounds = button.getBoundingClientRect();
+        const ripple = document.createElement("span");
+        ripple.className = "ripple";
+        ripple.style.left = `${event.clientX - bounds.left}px`;
+        ripple.style.top = `${event.clientY - bounds.top}px`;
+        button.append(ripple);
+        window.setTimeout(() => ripple.remove(), 600);
+      });
+    });
+
+    document.querySelectorAll("#budget-form input, #budget-form select").forEach(field => {
+      field.addEventListener("change", () => {
+        field.classList.remove("field-updated");
+        void field.offsetWidth;
+        field.classList.add("field-updated");
+      });
+    });
+
+    document.addEventListener("keydown", event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        setEntryMode(true);
+      }
+      if (event.key === "Escape" && document.body.classList.contains("entry-mode")) {
+        if (editingOperationId !== null) cancelEditingOperation();
+        else setEntryMode(false);
+      }
+    });
+
     if (window.matchMedia("(pointer: fine)").matches) {
       document.querySelectorAll(".summary-card").forEach(card => {
         card.addEventListener("pointermove", event => {
@@ -1768,6 +1949,9 @@
     });
     document.getElementById("type").addEventListener("change", event => {
       animateSelect(event.currentTarget);
+      populateCategories();
+    });
+    document.getElementById("categorie").addEventListener("change", () => {
       populateCategories();
     });
     document.getElementById("theme-toggle").addEventListener("click", () => {
@@ -1911,8 +2095,12 @@
         return;
       }
       const type = document.getElementById("type").value;
-      const label = document.getElementById("libelle").value.trim();
       const selectedCategory = document.getElementById("categorie").value;
+      const label = type === "retrait"
+        ? document.getElementById("retrait-libelle").value
+        : type === "depense" && selectedCategory === "Courses & loisirs"
+          ? document.getElementById("courses-loisirs-libelle").value
+          : document.getElementById("libelle").value.trim();
       const inferredCategory = type === "depense" && /loyer/i.test(label)
         ? "Logement & factures"
         : selectedCategory;
@@ -1951,6 +2139,9 @@
         : [...operations, operation];
       if (saveOperations()) {
         const recurrenceSaved = ensureRecurringExpensesThrough(nextPeriodKey(currentPeriodKey()));
+        if (wasEditing && isRecurringExpense(operation)) {
+          syncRecurringExpenseFrom(currentPeriodKey(), operation);
+        }
         event.currentTarget.reset();
         populateCategories();
         populateFilters();
